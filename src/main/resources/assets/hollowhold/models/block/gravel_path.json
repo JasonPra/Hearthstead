@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/dirt_path",
+  "textures": {
+    "particle": "minecraft:block/gravel",
+    "top": "minecraft:block/gravel",
+    "side": "minecraft:block/gravel",
+    "bottom": "minecraft:block/gravel"
+  }
+}
