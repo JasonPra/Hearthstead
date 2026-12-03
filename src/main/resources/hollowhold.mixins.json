@@ -4,6 +4,7 @@
   "package": "org.Azkerashh.hollowhold.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "VillagePlacementMixin"
   ],
   "client": [
   ],
