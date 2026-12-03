@@ -1,5 +1,6 @@
 package org.Azkerashh.hollowhold.worldgen;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -7,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
@@ -26,18 +29,26 @@ import org.jetbrains.annotations.Nullable;
 
 /** Saves road repairs with the village so adjacent chunks use the same stair and bridge plans. */
 public final class VillageStairs extends StructurePiece {
+    private static final int REPAIR_DISTANCE = 7;
+    private static final int NO_SURFACE = Integer.MIN_VALUE;
     private final Map<BlockPos, Step> steps;
+    private final Map<BlockPos, Lane> lanes;
 
-    public VillageStairs(Map<BlockPos, Step> steps) {
-        super(HollowholdContent.VILLAGE_STAIRS.get(), 0, getBounds(steps));
+    public VillageStairs(Map<BlockPos, Step> steps, Map<BlockPos, Lane> lanes) {
+        super(HollowholdContent.VILLAGE_STAIRS.get(), 0, getBounds(steps, lanes));
         this.steps = Map.copyOf(steps);
+        this.lanes = Map.copyOf(lanes);
     }
 
-    private static BoundingBox getBounds(Map<BlockPos, Step> steps) {
-        BoundingBox top = BoundingBox.encapsulatingPositions(steps.keySet()).orElseThrow();
-        int bottom = steps.values().stream().mapToInt(Step::baseY).min().orElseThrow();
-        return new BoundingBox(top.minX() - 1, bottom - 5, top.minZ() - 1,
-                top.maxX() + 1, top.maxY() + 2, top.maxZ() + 1);
+    private static BoundingBox getBounds(Map<BlockPos, Step> steps, Map<BlockPos, Lane> lanes) {
+        var boxes = new ArrayList<BoundingBox>();
+        BoundingBox.encapsulatingPositions(steps.keySet()).ifPresent(top -> {
+            int bottom = steps.values().stream().mapToInt(Step::baseY).min().orElseThrow();
+            boxes.add(new BoundingBox(top.minX() - 1, bottom - 5, top.minZ() - 1,
+                    top.maxX() + 1, top.maxY() + 2, top.maxZ() + 1));
+        });
+        BoundingBox.encapsulatingPositions(lanes.keySet()).ifPresent(boxes::add);
+        return BoundingBox.encapsulatingBoxes(boxes).orElseThrow();
     }
 
     public VillageStairs(CompoundTag tag) {
@@ -51,11 +62,18 @@ public final class VillageStairs extends StructurePiece {
             Kind kind = Kind.read(step.getString("Kind"));
             Direction facing = switch (kind) {
                 case STAIR, BRIDGE, BRIDGE_END -> Direction.from2DDataValue(step.getInt("Facing"));
-                case LANDING, CONNECTOR -> null;
+                case LANDING, CONNECTOR, GRADED_PATH -> null;
             };
             savedSteps.put(top, new Step(base, facing, kind));
         }
         steps = Map.copyOf(savedSteps);
+        var savedLanes = new HashMap<BlockPos, Lane>();
+        for (Tag entry : tag.getList("Lanes", Tag.TAG_COMPOUND)) {
+            CompoundTag lane = (CompoundTag) entry;
+            savedLanes.put(BlockPos.of(lane.getLong("Pos")),
+                    new Lane(Direction.from2DDataValue(lane.getInt("Along")), lane.getBoolean("Grade")));
+        }
+        lanes = Map.copyOf(savedLanes);
     }
 
     @Override
@@ -72,6 +90,15 @@ public final class VillageStairs extends StructurePiece {
             savedSteps.add(step);
         });
         tag.put("Steps", savedSteps);
+        var savedLanes = new ListTag();
+        lanes.forEach((column, plan) -> {
+            var lane = new CompoundTag();
+            lane.putLong("Pos", column.asLong());
+            lane.putInt("Along", plan.along().get2DDataValue());
+            lane.putBoolean("Grade", plan.grade());
+            savedLanes.add(lane);
+        });
+        tag.put("Lanes", savedLanes);
     }
 
     @Override
@@ -80,8 +107,67 @@ public final class VillageStairs extends StructurePiece {
         steps.forEach((position, plan) -> {
             switch (plan.kind()) {
                 case BRIDGE, BRIDGE_END -> placeBridge(level, chunkBounds, position, plan);
-                case STAIR, LANDING, CONNECTOR -> placeRoad(level, chunkBounds, position, plan);
+                case STAIR, LANDING, CONNECTOR, GRADED_PATH -> placeRoad(level, chunkBounds, position, plan);
             }
+        });
+        repairCarvedRoads(level, chunkBounds, chunk);
+    }
+
+    private void repairCarvedRoads(WorldGenLevel level, BoundingBox bounds, ChunkPos chunk) {
+        var heights = new HashMap<BlockPos, Integer>();
+        var adjustments = new HashMap<BlockPos, Step>();
+        lanes.forEach((column, lane) -> {
+            if (!bounds.intersects(column.getX(), column.getZ(), column.getX(), column.getZ())) {
+                return;
+            }
+
+            int base = surface(level, chunk, column, heights);
+            if (base == NO_SURFACE) {
+                return;
+            }
+            int top = base;
+            Direction uphill = lane.along();
+            for (Direction direction : new Direction[]{lane.along(), lane.along().getOpposite()}) {
+                for (int distance = 1; distance <= REPAIR_DISTANCE; distance++) {
+                    BlockPos next = column.relative(direction, distance);
+                    if (!lanes.containsKey(next)) {
+                        break;
+                    }
+                    int adjacent = surface(level, chunk, next, heights);
+                    if (adjacent == NO_SURFACE) {
+                        break;
+                    }
+                    if (adjacent - distance > top) {
+                        top = adjacent - distance;
+                        uphill = direction;
+                    }
+                }
+            }
+            if (top > base && top - base < REPAIR_DISTANCE
+                    && lanes.containsKey(column.relative(uphill.getOpposite()))) {
+                adjustments.put(column.atY(top), lane.grade() ? Step.stair(base, uphill).gradedPath()
+                        : Step.stair(base, uphill));
+            }
+        });
+        adjustments.forEach((position, plan) -> placeRoad(level, bounds, position, plan));
+    }
+
+    private static int surface(WorldGenLevel level, ChunkPos chunk, BlockPos column, Map<BlockPos, Integer> heights) {
+        return heights.computeIfAbsent(column, key -> {
+            ChunkPos owner = new ChunkPos(key);
+            // FEATURES has the carved terrain of immediate neighbors. Never request a farther chunk.
+            if (chunk.getChessboardDistance(owner) > 1 || !level.hasChunk(owner.x, owner.z)) {
+                return NO_SURFACE;
+            }
+            Heightmap.Types heightmap = level instanceof WorldGenRegion
+                    ? Heightmap.Types.OCEAN_FLOOR_WG : Heightmap.Types.OCEAN_FLOOR;
+            int top = level.getHeight(heightmap, key.getX(), key.getZ()) - 1;
+            var state = level.getBlockState(key.atY(top));
+            if (!(state.is(Blocks.DIRT_PATH) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.DIRT)
+                    || state.is(Blocks.SPRUCE_STAIRS))) {
+                return NO_SURFACE;
+            }
+            return level.getFluidState(key.atY(top + 1)).isEmpty() ? top : NO_SURFACE;
         });
     }
 
@@ -91,22 +177,31 @@ public final class VillageStairs extends StructurePiece {
         }
         var surface = level.getBlockState(top.atY(plan.baseY()));
         if (!surface.is(Blocks.DIRT_PATH) && !surface.is(Blocks.GRASS_BLOCK)
-                && !(plan.kind() == Kind.CONNECTOR && surface.is(Blocks.DIRT))) {
+                && !surface.is(Blocks.DIRT) && !surface.is(Blocks.SPRUCE_STAIRS)) {
             return;
         }
-        // Leave walls, doors, and other obstructions in place.
+        // Clear grass along the route while preserving buildings and fluids.
         for (int y = plan.baseY() + 1; y <= top.getY() + 2; y++) {
-            if (!level.getBlockState(top.atY(y)).isAir()) {
+            var obstruction = level.getBlockState(top.atY(y));
+            if (!obstruction.canBeReplaced() || !obstruction.getFluidState().isEmpty()) {
                 return;
             }
         }
+        var fill = plan.kind() == Kind.GRADED_PATH ? Blocks.DIRT.defaultBlockState()
+                : Blocks.SPRUCE_PLANKS.defaultBlockState();
         for (int y = plan.baseY() + 1; y < top.getY(); y++) {
-            level.setBlock(top.atY(y), Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            level.setBlock(top.atY(y), fill, Block.UPDATE_CLIENTS);
+        }
+        for (int y = top.getY() + 1; y <= top.getY() + 2; y++) {
+            BlockPos clearance = top.atY(y);
+            if (!level.getBlockState(clearance).isAir()) {
+                level.setBlock(clearance, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
         }
         BlockState state = switch (plan.kind()) {
-            case STAIR -> Blocks.COBBLESTONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, plan.facing());
-            case CONNECTOR -> Blocks.DIRT_PATH.defaultBlockState();
-            default -> Blocks.COBBLESTONE.defaultBlockState();
+            case STAIR -> Blocks.SPRUCE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, plan.facing());
+            case CONNECTOR, GRADED_PATH -> Blocks.DIRT_PATH.defaultBlockState();
+            default -> Blocks.SPRUCE_PLANKS.defaultBlockState();
         };
         level.setBlock(top, state, Block.UPDATE_CLIENTS);
     }
@@ -150,17 +245,21 @@ public final class VillageStairs extends StructurePiece {
     }
 
     enum Kind {
-        STAIR, LANDING, CONNECTOR, BRIDGE, BRIDGE_END;
+        STAIR, LANDING, CONNECTOR, GRADED_PATH, BRIDGE, BRIDGE_END;
 
         static Kind read(String name) {
             return switch (name) {
                 case "LANDING" -> LANDING;
                 case "CONNECTOR" -> CONNECTOR;
+                case "GRADED_PATH" -> GRADED_PATH;
                 case "BRIDGE" -> BRIDGE;
                 case "BRIDGE_END" -> BRIDGE_END;
                 default -> STAIR;
             };
         }
+    }
+
+    record Lane(Direction along, boolean grade) {
     }
 
     record Step(int baseY, @Nullable Direction facing, Kind kind) {
@@ -170,6 +269,10 @@ public final class VillageStairs extends StructurePiece {
 
         static Step landing(int baseY) {
             return new Step(baseY, null, Kind.LANDING);
+        }
+
+        Step gradedPath() {
+            return new Step(baseY, null, Kind.GRADED_PATH);
         }
 
         static Step connector(int baseY) {

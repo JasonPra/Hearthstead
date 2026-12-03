@@ -9,11 +9,13 @@ import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -27,6 +29,9 @@ import org.Azkerashh.hollowhold.mixin.VillageTemplateAccess;
 public final class VillageLayout {
     private static final int MAX_ROAD_SAMPLES = 128;
     private static final int MAX_STAIR_FILL = 6;
+    private static final int TOWN_SQUARE_CLEARANCE = 8;
+    private static final int BUILDING_CLEARANCE = 3;
+    private static final int MAX_LOCAL_ROAD_SAMPLES = 64;
     private static final int MAX_BRIDGE_SPAN = 12;
     private static final int UNSAMPLED_ROAD = Integer.MAX_VALUE;
     private VillageLayout() {
@@ -42,7 +47,7 @@ public final class VillageLayout {
         boolean lostBranch = false;
         var heights = new HashMap<BlockPos, Integer>();
         var steps = new LinkedHashMap<BlockPos, VillageStairs.Step>();
-        var foundationHouses = new ArrayList<StructurePiece>();
+        var foundationHouses = new LinkedHashMap<StructurePiece, Set<BlockPos>>();
         var houseConnectors = new LinkedHashMap<StructurePiece, Map<BlockPos, VillageStairs.Step>>();
         ToIntFunction<BlockPos> ground = column -> heights.computeIfAbsent(column,
                 key -> VillageTerrain.dryGroundHeight(context, key.getX(), key.getZ()));
@@ -77,22 +82,23 @@ public final class VillageLayout {
             } else {
                 if (!farm && access.hollowhold$getTemplateSource().left().filter(id ->
                         id.getNamespace().equals("minecraft") && id.getPath().contains("/houses/")).isPresent()) {
-                    VillageTerrain.FoundationSite site = VillageTerrain.inspectFoundation(piece.getBoundingBox(), ground);
                     var approach = new LinkedHashMap<BlockPos, VillageStairs.Step>();
-                    boolean usable = switch (site) {
-                        case BUILD -> true;
-                        case HOLE -> false;
-                        case CROSSING -> VillageHousePlacement.moveOffCrossing(
-                                poolPiece, pieces, template, settings, ground, approach);
-                    };
-                    if (!usable) {
+                    var fill = VillageTerrain.inspectFoundation(piece.getBoundingBox(), ground)
+                            == VillageTerrain.FoundationSite.CROSSING
+                            ? Optional.<Set<BlockPos>>empty()
+                            : VillageTerrain.enclosedHoleFill(piece.getBoundingBox(), ground);
+                    if (fill.isEmpty() && VillageHousePlacement.moveOffCrossing(
+                            poolPiece, pieces, template, settings, ground, approach)) {
+                        fill = VillageTerrain.enclosedHoleFill(piece.getBoundingBox(), ground);
+                    }
+                    if (fill.isEmpty()) {
                         lostBranch |= poolPiece.getJunctions().size() > 1;
                         continue;
                     }
                     if (!approach.isEmpty()) {
                         houseConnectors.put(piece, approach);
                     }
-                    foundationHouses.add(piece);
+                    foundationHouses.put(piece, fill.get());
                 }
                 buildings.add(poolPiece);
             }
@@ -117,7 +123,7 @@ public final class VillageLayout {
             accepted.removeIf(piece -> !reachable.contains(piece));
         }
         buildings.retainAll(accepted);
-        foundationHouses.retainAll(accepted);
+        foundationHouses.keySet().retainAll(accepted);
         houseConnectors.keySet().retainAll(accepted);
         houseConnectors.values().forEach(steps::putAll);
         roadsByPiece.keySet().retainAll(accepted);
@@ -128,6 +134,8 @@ public final class VillageLayout {
         int initialSamples = heights.size();
         // Cap terrain queries for a stair route, even when a large street network is proposed.
         var connectorHeights = new HashMap<BlockPos, Integer>();
+        foundationHouses.values().forEach(columns ->
+                columns.forEach(column -> connectorHeights.merge(column.atY(0), column.getY() + 1, Math::max)));
         steps.keySet().forEach(position -> connectorHeights.put(position.atY(0), position.getY() + 1));
         ToIntFunction<BlockPos> roadGround = column -> {
             Integer planned = connectorHeights.get(column);
@@ -148,13 +156,112 @@ public final class VillageLayout {
             return;
         }
 
-        accepted.forEach(builder::addPiece);
+        int beforeLocalSamples = heights.size();
+        ToIntFunction<BlockPos> localGround = column -> {
+            Integer planned = connectorHeights.get(column);
+            if (planned != null) {
+                return planned;
+            }
+            Integer sampled = heights.get(column);
+            if (sampled != null) {
+                return sampled;
+            }
+            return heights.size() - beforeLocalSamples < MAX_LOCAL_ROAD_SAMPLES
+                    ? ground.applyAsInt(column) : UNSAMPLED_ROAD;
+        };
+        planStreetDrops(roadsByPiece, roads, localGround, steps);
+
+        // Keep the square and doors on ordinary dirt paths. Use wood stairs on open approaches.
+        BoundingBox square = accepted.getFirst().getBoundingBox();
+        steps.replaceAll((position, step) -> switch (step.kind()) {
+            case STAIR, LANDING -> nearVillageBuilding(position, square, buildings) ? step.gradedPath() : step;
+            default -> step;
+        });
+
+        builder.addPiece(accepted.getFirst());
         if (!foundationHouses.isEmpty()) {
-            builder.addPiece(new VillageFoundations(foundationHouses.stream().map(StructurePiece::getBoundingBox).toList()));
+            var columns = new LinkedHashSet<BlockPos>();
+            foundationHouses.values().forEach(columns::addAll);
+            builder.addPiece(new VillageFoundations(
+                    foundationHouses.keySet().stream().map(StructurePiece::getBoundingBox).toList(), columns));
         }
-        if (!steps.isEmpty()) {
-            builder.addPiece(new VillageStairs(steps));
+        accepted.stream().skip(1).forEach(builder::addPiece);
+        var lanes = new LinkedHashMap<BlockPos, VillageStairs.Lane>();
+        roadsByPiece.forEach((piece, columns) -> {
+            BoundingBox bounds = piece.getBoundingBox();
+            Direction along = bounds.getXSpan() >= bounds.getZSpan() ? Direction.EAST : Direction.SOUTH;
+            for (BlockPos column : columns) {
+                lanes.putIfAbsent(column, new VillageStairs.Lane(along, nearVillageBuilding(column, square, buildings)));
+            }
+        });
+        if (!steps.isEmpty() || !lanes.isEmpty()) {
+            builder.addPiece(new VillageStairs(steps, lanes));
         }
+    }
+
+    private static void planStreetDrops(Map<StructurePiece, Set<BlockPos>> streets, Set<BlockPos> roads,
+            ToIntFunction<BlockPos> ground, Map<BlockPos, VillageStairs.Step> steps) {
+        var plannedHeights = new HashMap<BlockPos, Integer>();
+        steps.keySet().forEach(pos -> plannedHeights.put(pos.atY(0), pos.getY() + 1));
+        for (var street : streets.entrySet()) {
+            BoundingBox box = street.getKey().getBoundingBox();
+            Direction along = box.getXSpan() >= box.getZSpan() ? Direction.EAST : Direction.SOUTH;
+            BlockPos middle = box.getCenter().atY(0);
+            for (BlockPos column : street.getValue()) {
+                if (along.getAxis() == Direction.Axis.X ? column.getZ() != middle.getZ() : column.getX() != middle.getX()) {
+                    continue;
+                }
+                BlockPos adjacent = column.relative(along);
+                if (!roads.contains(adjacent)) {
+                    continue;
+                }
+                int here = ground.applyAsInt(column);
+                int there = ground.applyAsInt(adjacent);
+                if (!isSampledRoad(here) || !isSampledRoad(there)) {
+                    continue;
+                }
+                int rise = Math.abs(here - there);
+                if (rise < 2 || rise > MAX_STAIR_FILL + 1) {
+                    continue;
+                }
+
+                BlockPos high = here > there ? column : adjacent;
+                Direction downhill = here > there ? along : along.getOpposite();
+                var route = new HashMap<BlockPos, BlockPos>();
+                route.put(high, high);
+                BlockPos end = high;
+                for (int distance = 1; distance <= rise + 1; distance++) {
+                    BlockPos next = end.relative(downhill);
+                    if (!roads.contains(next)) {
+                        break;
+                    }
+                    route.put(next, end);
+                    end = next;
+                }
+                if (!end.equals(high)) {
+                    traceSteps(end, route, ground, plannedHeights, steps);
+                }
+            }
+        }
+    }
+
+    private static boolean isSampledRoad(int height) {
+        return height != UNSAMPLED_ROAD && height != VillageTerrain.NO_DRY_GROUND;
+    }
+
+    private static boolean nearVillageBuilding(BlockPos position, BoundingBox square,
+            List<PoolElementStructurePiece> buildings) {
+        if (withinHorizontal(position, square, TOWN_SQUARE_CLEARANCE)) {
+            return true;
+        }
+        return buildings.stream().anyMatch(building ->
+                withinHorizontal(position, building.getBoundingBox(), BUILDING_CLEARANCE));
+    }
+
+    private static boolean withinHorizontal(BlockPos position, BoundingBox box, int margin) {
+        int x = position.getX();
+        int z = position.getZ();
+        return box.intersects(x - margin, z - margin, x + margin, z + margin);
     }
 
     private static Map<StructurePiece, List<StructurePiece>> snapshotJunctions(List<StructurePiece> pieces) {

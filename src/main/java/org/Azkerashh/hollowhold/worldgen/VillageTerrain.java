@@ -1,6 +1,12 @@
 package org.Azkerashh.hollowhold.worldgen;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +21,8 @@ public final class VillageTerrain {
     private static final int MAX_STEP = 7;
     private static final int MAX_NEARBY_RELIEF = 12;
     private static final int MAX_LAYOUT_RELIEF = 24;
+    private static final int MAX_GRADING_MARGIN = 8;
+    private static final int MAX_HOLE_COLUMNS = 128;
     static final int MAX_FOUNDATION_DEPTH = 12;
     static final int NO_DRY_GROUND = Integer.MIN_VALUE;
 
@@ -122,6 +130,59 @@ public final class VillageTerrain {
             return FoundationSite.BUILD;
         }
         return FoundationSite.HOLE;
+    }
+
+    static Optional<Set<BlockPos>> enclosedHoleFill(BoundingBox footprint, ToIntFunction<BlockPos> ground) {
+        var seeds = new ArrayDeque<BlockPos>();
+        // Use the same footprint samples as the siting check, then follow the entire depression.
+        int[] xs = {footprint.minX(), footprint.getCenter().getX(), footprint.maxX()};
+        int[] zs = {footprint.minZ(), footprint.getCenter().getZ(), footprint.maxZ()};
+        for (int x : xs) {
+            for (int z : zs) {
+                seeds.add(new BlockPos(x, 0, z));
+            }
+        }
+        return enclosedHoleFill(footprint, ground, seeds, ignored -> true);
+    }
+
+    static Optional<Set<BlockPos>> enclosedHoleFill(BoundingBox footprint, ToIntFunction<BlockPos> ground,
+            Iterable<BlockPos> seeds, Predicate<BlockPos> canReadColumn) {
+        int floor = footprint.minY();
+        var pending = new ArrayDeque<BlockPos>();
+        var checked = new HashSet<BlockPos>();
+        var fill = new LinkedHashSet<BlockPos>();
+        for (BlockPos seed : seeds) {
+            if (checked.add(seed)) {
+                pending.add(seed);
+            }
+        }
+        while (!pending.isEmpty()) {
+            BlockPos column = pending.removeFirst();
+            if (!canReadColumn.test(column)) {
+                return Optional.empty();
+            }
+            int height = ground.applyAsInt(column);
+            if (height >= floor) {
+                continue;
+            }
+            int x = column.getX();
+            int z = column.getZ();
+            // An unbounded cut or a wet outlet is a crossing, not material to reclaim.
+            if (height == NO_DRY_GROUND || height < floor - MAX_FOUNDATION_DEPTH
+                    || x <= footprint.minX() - MAX_GRADING_MARGIN || x >= footprint.maxX() + MAX_GRADING_MARGIN
+                    || z <= footprint.minZ() - MAX_GRADING_MARGIN || z >= footprint.maxZ() + MAX_GRADING_MARGIN
+                    || fill.size() >= MAX_HOLE_COLUMNS) {
+                return Optional.empty();
+            }
+            fill.add(column.atY(floor - 1));
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos adjacent = column.relative(direction);
+                if (checked.add(adjacent)) {
+                    pending.addLast(adjacent);
+                }
+            }
+        }
+        return Optional.of(fill);
     }
 
     static int dryGroundHeight(Structure.GenerationContext context, int x, int z) {
