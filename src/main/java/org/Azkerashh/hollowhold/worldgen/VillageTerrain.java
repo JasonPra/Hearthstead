@@ -15,6 +15,7 @@ public final class VillageTerrain {
     private static final int MAX_STEP = 7;
     private static final int MAX_NEARBY_RELIEF = 12;
     private static final int MAX_LAYOUT_RELIEF = 24;
+    static final int MAX_FOUNDATION_DEPTH = 12;
     static final int NO_DRY_GROUND = Integer.MIN_VALUE;
 
     private VillageTerrain() {
@@ -95,6 +96,34 @@ public final class VillageTerrain {
         return true;
     }
 
+    static FoundationSite inspectFoundation(BoundingBox box, ToIntFunction<BlockPos> ground) {
+        int[] xs = {box.minX(), box.getCenter().getX(), box.maxX()};
+        int[] zs = {box.minZ(), box.getCenter().getZ(), box.maxZ()};
+        var low = new boolean[3][3];
+        int gaps = 0;
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                int height = ground.applyAsInt(new BlockPos(xs[x], 0, zs[z]));
+                if (height == VillageTerrain.NO_DRY_GROUND || height < box.minY() - MAX_FOUNDATION_DEPTH) {
+                    return FoundationSite.CROSSING;
+                }
+                if (height < box.minY()) {
+                    low[x][z] = true;
+                    gaps++;
+                }
+            }
+        }
+        // A low strip open on both sides, between two higher banks, is a ravine.
+        if ((low[1][0] && low[1][1] && low[1][2] && !low[0][1] && !low[2][1])
+                || (low[0][1] && low[1][1] && low[2][1] && !low[1][0] && !low[1][2])) {
+            return FoundationSite.CROSSING;
+        }
+        if (gaps == 0 || gaps >= 5) {
+            return FoundationSite.BUILD;
+        }
+        return FoundationSite.HOLE;
+    }
+
     static int dryGroundHeight(Structure.GenerationContext context, int x, int z) {
         var generator = context.chunkGenerator();
         int surface = generator.getBaseHeight(
@@ -107,5 +136,10 @@ public final class VillageTerrain {
         int floor = generator.getBaseHeight(
                 x, z, Heightmap.Types.OCEAN_FLOOR_WG, context.heightAccessor(), context.randomState());
         return floor == surface ? surface : NO_DRY_GROUND;
+    }
+    enum FoundationSite {
+        BUILD,
+        HOLE,
+        CROSSING
     }
 }

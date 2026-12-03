@@ -32,13 +32,11 @@ abstract class VillagePlacementMixin {
         }
 
         Structure.GenerationStub village = start.get();
-        if (!VillageTerrain.supportsVillage(context, village.position())) {
-            callback.setReturnValue(Optional.empty());
-            return;
-        }
-
-        // Keep assembly lazy so candidates with invalid biomes are still cheap to discard.
+        // Vanilla checks the biome before invoking the builder. Defer terrain queries as well.
         callback.setReturnValue(Optional.of(new Structure.GenerationStub(village.position(), builder -> {
+            if (!VillageTerrain.supportsVillage(context, village.position())) {
+                return;
+            }
             var pieces = village.getPiecesBuilder().build().pieces();
             VillageLayout.addPieces(context, pieces, builder);
         })));

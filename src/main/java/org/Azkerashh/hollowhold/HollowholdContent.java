@@ -14,6 +14,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.Azkerashh.hollowhold.block.GravelPathBlock;
+import org.Azkerashh.hollowhold.worldgen.VillageFoundations;
 import org.Azkerashh.hollowhold.worldgen.VillageStairs;
 
 /** Registers Hollowhold blocks, items, and creative tabs on the mod event bus. */
@@ -28,6 +29,9 @@ public final class HollowholdContent {
 
     public static final DeferredHolder<StructurePieceType, StructurePieceType> VILLAGE_STAIRS =
             STRUCTURE_PIECES.register("village_stairs", () -> (StructurePieceType.ContextlessType) VillageStairs::new);
+
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> VILLAGE_FOUNDATIONS =
+            STRUCTURE_PIECES.register("village_foundations", () -> (StructurePieceType.ContextlessType) VillageFoundations::new);
 
     public static final DeferredBlock<GravelPathBlock> GRAVEL_PATH = BLOCKS.registerBlock(
             "gravel_path", GravelPathBlock::new, BlockBehaviour.Properties.of()
