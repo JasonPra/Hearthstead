@@ -1,15 +1,18 @@
 package org.Azkerashh.hollowhold.worldgen;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 
 /** Checks the terrain around a proposed village center without loading chunks. */
 public final class VillageTerrain {
     private static final int SAMPLE_DISTANCE = 16;
     private static final int MAX_STEP = 7;
     private static final int MAX_NEARBY_RELIEF = 12;
+    private static final int MAX_LAYOUT_RELIEF = 24;
     private static final int NO_DRY_GROUND = Integer.MIN_VALUE;
 
     private VillageTerrain() {
@@ -48,6 +51,26 @@ public final class VillageTerrain {
             }
         }
         return usableDirections >= 2;
+    }
+
+    public static boolean supportsLayout(Structure.GenerationContext context, List<StructurePiece> pieces) {
+        int lowest = Integer.MAX_VALUE;
+        int highest = Integer.MIN_VALUE;
+
+        // Sample occupied ground rather than the entire rectangle around the village.
+        for (StructurePiece piece : pieces) {
+            var bounds = piece.getBoundingBox();
+            int x = bounds.minX() + (bounds.maxX() - bounds.minX()) / 2;
+            int z = bounds.minZ() + (bounds.maxZ() - bounds.minZ()) / 2;
+            int ground = context.chunkGenerator().getBaseHeight(
+                    x, z, Heightmap.Types.OCEAN_FLOOR_WG, context.heightAccessor(), context.randomState());
+            lowest = Math.min(lowest, ground);
+            highest = Math.max(highest, ground);
+            if (highest - lowest > MAX_LAYOUT_RELIEF) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int dryGroundHeight(Structure.GenerationContext context, int x, int z) {

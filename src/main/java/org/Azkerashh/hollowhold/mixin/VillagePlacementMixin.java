@@ -30,9 +30,19 @@ abstract class VillagePlacementMixin {
             return;
         }
 
-        if (!VillageTerrain.supportsVillage(context, start.get().position())) {
+        Structure.GenerationStub village = start.get();
+        if (!VillageTerrain.supportsVillage(context, village.position())) {
             callback.setReturnValue(Optional.empty());
+            return;
         }
+
+        // Keep assembly lazy so candidates with invalid biomes are still cheap to discard.
+        callback.setReturnValue(Optional.of(new Structure.GenerationStub(village.position(), builder -> {
+            var pieces = village.getPiecesBuilder().build().pieces();
+            if (VillageTerrain.supportsLayout(context, pieces)) {
+                pieces.forEach(builder::addPiece);
+            }
+        })));
     }
 
     private static boolean isVillageCenter(ResourceLocation poolId) {
