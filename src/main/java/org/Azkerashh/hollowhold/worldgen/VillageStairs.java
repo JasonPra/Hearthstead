@@ -1,5 +1,6 @@
 package org.Azkerashh.hollowhold.worldgen;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -27,17 +28,27 @@ import org.jetbrains.annotations.Nullable;
 /** Saves road repairs with the village so adjacent chunks use the same stair and bridge plans. */
 public final class VillageStairs extends StructurePiece {
     private final Map<BlockPos, Step> steps;
+    private final Map<BlockPos, Direction> lanes;
 
     public VillageStairs(Map<BlockPos, Step> steps) {
-        super(HollowholdContent.VILLAGE_STAIRS.get(), 0, getBounds(steps));
-        this.steps = Map.copyOf(steps);
+        this(steps, Map.of());
     }
 
-    private static BoundingBox getBounds(Map<BlockPos, Step> steps) {
-        BoundingBox top = BoundingBox.encapsulatingPositions(steps.keySet()).orElseThrow();
-        int bottom = steps.values().stream().mapToInt(Step::baseY).min().orElseThrow();
-        return new BoundingBox(top.minX() - 1, bottom - 5, top.minZ() - 1,
-                top.maxX() + 1, top.maxY() + 2, top.maxZ() + 1);
+    public VillageStairs(Map<BlockPos, Step> steps, Map<BlockPos, Direction> lanes) {
+        super(HollowholdContent.VILLAGE_STAIRS.get(), 0, getBounds(steps, lanes));
+        this.steps = Map.copyOf(steps);
+        this.lanes = Map.copyOf(lanes);
+    }
+
+    private static BoundingBox getBounds(Map<BlockPos, Step> steps, Map<BlockPos, Direction> lanes) {
+        var bounds = new ArrayList<BoundingBox>();
+        BoundingBox.encapsulatingPositions(steps.keySet()).ifPresent(top -> {
+            int bottom = steps.values().stream().mapToInt(Step::baseY).min().orElseThrow();
+            bounds.add(new BoundingBox(top.minX() - 1, bottom - 5, top.minZ() - 1,
+                    top.maxX() + 1, top.maxY() + 2, top.maxZ() + 1));
+        });
+        BoundingBox.encapsulatingPositions(lanes.keySet()).ifPresent(bounds::add);
+        return BoundingBox.encapsulatingBoxes(bounds).orElseThrow();
     }
 
     public VillageStairs(CompoundTag tag) {
@@ -56,6 +67,12 @@ public final class VillageStairs extends StructurePiece {
             savedSteps.put(top, new Step(base, facing, kind));
         }
         steps = Map.copyOf(savedSteps);
+        var savedLanes = new HashMap<BlockPos, Direction>();
+        for (Tag entry : tag.getList("FlightLanes", Tag.TAG_COMPOUND)) {
+            var lane = (CompoundTag) entry;
+            savedLanes.put(BlockPos.of(lane.getLong("Pos")), Direction.from2DDataValue(lane.getInt("Along")));
+        }
+        lanes = Map.copyOf(savedLanes);
     }
 
     @Override
@@ -72,6 +89,14 @@ public final class VillageStairs extends StructurePiece {
             savedSteps.add(step);
         });
         tag.put("Steps", savedSteps);
+        var savedLanes = new ListTag();
+        lanes.forEach((column, along) -> {
+            var lane = new CompoundTag();
+            lane.putLong("Pos", column.asLong());
+            lane.putInt("Along", along.get2DDataValue());
+            savedLanes.add(lane);
+        });
+        tag.put("FlightLanes", savedLanes);
     }
 
     @Override
@@ -83,6 +108,9 @@ public final class VillageStairs extends StructurePiece {
                 case STAIR, LANDING, CONNECTOR -> placeRoad(level, chunkBounds, position, plan);
             }
         });
+        if (!lanes.isEmpty()) {
+            VillageStreetFlights.place(level, chunkBounds, chunk, lanes);
+        }
     }
 
     private static void placeRoad(WorldGenLevel level, BoundingBox bounds, BlockPos top, Step plan) {

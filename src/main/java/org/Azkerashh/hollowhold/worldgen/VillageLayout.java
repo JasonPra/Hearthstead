@@ -152,9 +152,30 @@ public final class VillageLayout {
         if (!foundationHouses.isEmpty()) {
             builder.addPiece(new VillageFoundations(foundationHouses.stream().map(StructurePiece::getBoundingBox).toList()));
         }
-        if (!steps.isEmpty()) {
-            builder.addPiece(new VillageStairs(steps));
+        var lanes = new LinkedHashMap<BlockPos, Direction>();
+        var square = accepted.getFirst().getBoundingBox();
+        roadsByPiece.forEach((piece, columns) -> {
+            var bounds = piece.getBoundingBox();
+            Direction along = bounds.getXSpan() >= bounds.getZSpan() ? Direction.EAST : Direction.SOUTH;
+            for (BlockPos column : columns) {
+                if (!near(column, square, 6) && buildings.stream().noneMatch(building ->
+                        near(column, building.getBoundingBox(), 2))) {
+                    lanes.putIfAbsent(column, along);
+                }
+            }
+        });
+        // Stair flights are planned against the carved terrain as complete two-wide runs.
+        steps.values().removeIf(step -> step.kind() == VillageStairs.Kind.STAIR
+                || step.kind() == VillageStairs.Kind.LANDING);
+        if (!steps.isEmpty() || !lanes.isEmpty()) {
+            builder.addPiece(new VillageStairs(steps, lanes));
         }
+    }
+
+    private static boolean near(BlockPos column, net.minecraft.world.level.levelgen.structure.BoundingBox box,
+            int margin) {
+        return box.intersects(column.getX() - margin, column.getZ() - margin,
+                column.getX() + margin, column.getZ() + margin);
     }
 
     private static Map<StructurePiece, List<StructurePiece>> snapshotJunctions(List<StructurePiece> pieces) {
