@@ -1,9 +1,11 @@
 package org.Azkerashh.hollowhold.worldgen;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 
@@ -13,7 +15,7 @@ public final class VillageTerrain {
     private static final int MAX_STEP = 7;
     private static final int MAX_NEARBY_RELIEF = 12;
     private static final int MAX_LAYOUT_RELIEF = 24;
-    private static final int NO_DRY_GROUND = Integer.MIN_VALUE;
+    static final int NO_DRY_GROUND = Integer.MIN_VALUE;
 
     private VillageTerrain() {
     }
@@ -73,7 +75,27 @@ public final class VillageTerrain {
         return true;
     }
 
-    private static int dryGroundHeight(Structure.GenerationContext context, int x, int z) {
+    static boolean supportsFarm(BoundingBox bounds, ToIntFunction<BlockPos> ground) {
+        // Probe every other column, including both outer edges of the one-block buffer.
+        int maxX = bounds.maxX() + 1;
+        int maxZ = bounds.maxZ() + 1;
+        for (int x = bounds.minX() - 1; ; x = Math.min(x + 2, maxX)) {
+            for (int z = bounds.minZ() - 1; ; z = Math.min(z + 2, maxZ)) {
+                if (ground.applyAsInt(new BlockPos(x, 0, z)) < bounds.minY()) {
+                    return false;
+                }
+                if (z == maxZ) {
+                    break;
+                }
+            }
+            if (x == maxX) {
+                break;
+            }
+        }
+        return true;
+    }
+
+    static int dryGroundHeight(Structure.GenerationContext context, int x, int z) {
         var generator = context.chunkGenerator();
         int surface = generator.getBaseHeight(
                 x, z, Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState());

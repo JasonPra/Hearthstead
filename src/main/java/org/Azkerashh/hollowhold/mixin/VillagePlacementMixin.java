@@ -6,6 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+import org.Azkerashh.hollowhold.worldgen.VillageLayout;
 import org.Azkerashh.hollowhold.worldgen.VillageTerrain;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -39,9 +40,7 @@ abstract class VillagePlacementMixin {
         // Keep assembly lazy so candidates with invalid biomes are still cheap to discard.
         callback.setReturnValue(Optional.of(new Structure.GenerationStub(village.position(), builder -> {
             var pieces = village.getPiecesBuilder().build().pieces();
-            if (VillageTerrain.supportsLayout(context, pieces)) {
-                pieces.forEach(builder::addPiece);
-            }
+            VillageLayout.addPieces(context, pieces, builder);
         })));
     }
 
