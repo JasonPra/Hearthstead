@@ -25,7 +25,7 @@ final class VillagerEpicFightPose {
     }
 
     static VillagerEpicFightPose sample(LivingEntity villager, float age, float walkAmount) {
-        // The vanilla renderer already supplies the death fall for Hearthstead villagers.
+        // The ragdoll takes over the articulated pose on death.
         if (villager.isDeadOrDying()) {
             return null;
         }

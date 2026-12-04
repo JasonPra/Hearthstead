@@ -1,5 +1,7 @@
 package org.Azkerashh.hearthstead.client.villager;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.resources.ResourceLocation;
@@ -23,6 +25,17 @@ public final class VillagerRenderer extends HumanoidMobRenderer<HearthsteadVilla
         event.registerEntityRenderer(HearthsteadVillagers.FEMALE.get(), context -> new VillagerRenderer(context, true, false));
         event.registerEntityRenderer(HearthsteadVillagers.BOY.get(), context -> new VillagerRenderer(context, false, true));
         event.registerEntityRenderer(HearthsteadVillagers.GIRL.get(), context -> new VillagerRenderer(context, true, true));
+    }
+
+    @Override
+    protected void setupRotations(HearthsteadVillager villager, PoseStack pose,
+            float age, float yaw, float partialTick, float scale) {
+        if (villager.isDeadOrDying()) {
+            // Keep the same local axes as a living villager while physics takes over the collapse.
+            pose.mulPose(Axis.YP.rotationDegrees(180 - getModel().deathYaw(villager, yaw)));
+        } else {
+            super.setupRotations(villager, pose, age, yaw, partialTick, scale);
+        }
     }
 
     @Override

@@ -53,7 +53,7 @@ final class SkirtCloth {
         return (float) Math.copySign(Math.pow(Math.abs(value), .62), value);
     }
 
-    void update(float age, Collider[] colliders) {
+    void update(float age, Vector3f gravity, Collider[] colliders) {
         if (!Float.isFinite(simulatedAge) || age < simulatedAge || age - simulatedAge > 3) {
             for (int i = 0; i < rest.length; i++) {
                 positions[i].set(rest[i]);
@@ -62,20 +62,20 @@ final class SkirtCloth {
             simulatedAge = age - STEP;
         }
         while (simulatedAge + STEP <= age) {
-            step(colliders);
+            step(gravity, colliders);
             simulatedAge += STEP;
         }
         // A render can present a new pose before the next fixed step, especially on a hit.
         projectCollisions(colliders, true);
     }
 
-    private void step(Collider[] colliders) {
+    private void step(Vector3f gravity, Collider[] colliders) {
         // Verlet integration gives the hem momentum. The first ring is pinned at the waist.
         for (int i = AROUND; i < positions.length; i++) {
             var point = positions[i];
             offset.set(point).sub(previous[i]).mul(.86F);
             previous[i].set(point);
-            point.add(offset).add(0, .085F, 0);
+            point.add(offset).add(gravity);
             // A small restoring force keeps the fabric draped after the legs move away.
             point.lerp(rest[i], .026F);
         }

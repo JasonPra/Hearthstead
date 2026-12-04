@@ -64,6 +64,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private final boolean hasSkirt;
     private final boolean childSkirt;
     private final CuffCloth cuffs;
+    private final Map<T, DeathPose> deathPoses = new WeakHashMap<>();
     private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
     private SkirtCloth activeSkirt;
 
@@ -93,11 +94,56 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     @Override
     public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
             float netHeadYaw, float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+        head.resetPose();
+        body.resetPose();
+        leftArm.resetPose();
+        rightArm.resetPose();
+        leftLeg.resetPose();
+        rightLeg.resetPose();
         leftArm.getChild("lower").resetPose();
         rightArm.getChild("lower").resetPose();
         leftLeg.getChild("lower").resetPose();
         rightLeg.getChild("lower").resetPose();
+        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+
+        var deathPose = deathPoses.computeIfAbsent(entity, ignored -> new DeathPose());
+        if (entity.isDeadOrDying()) {
+            float partialTick = Mth.clamp(ageInTicks - entity.tickCount, 0, 1);
+            if (deathPose.ragdoll == null) {
+                var snapshot = entity.tickCount - deathPose.snapshotTick <= 3 && deathPose.snapshot != null
+                        ? deathPose.snapshot : VillagerDeathRagdoll.Snapshot.capture(this, young);
+                deathPose.ragdoll = new VillagerDeathRagdoll(entity, deathPose.yaw,
+                        VillagerDeathRagdoll.renderOrigin(entity, partialTick), young, snapshot);
+                deathPose.snapshot = null;
+            }
+            deathPose.ragdoll.apply(this, entity, partialTick);
+        } else {
+            updateLivingPose(entity, limbSwingAmount, ageInTicks);
+            if (deathPose.snapshotTick != entity.tickCount || deathPose.ragdoll != null) {
+                deathPose.snapshotTick = entity.tickCount;
+                deathPose.snapshot = VillagerDeathRagdoll.Snapshot.capture(this, young);
+                deathPose.ragdoll = null;
+            }
+        }
+        updateSkirt(entity, ageInTicks);
+    }
+
+    float deathYaw(T entity, float yaw) {
+        var pose = deathPoses.computeIfAbsent(entity, ignored -> new DeathPose());
+        if (pose.ragdoll == null) {
+            pose.yaw = yaw;
+        }
+        return pose.yaw;
+    }
+
+    private static final class DeathPose {
+        private int snapshotTick = -1;
+        private float yaw;
+        private VillagerDeathRagdoll.Snapshot snapshot;
+        private VillagerDeathRagdoll ragdoll;
+    }
+
+    private void updateLivingPose(T entity, float limbSwingAmount, float ageInTicks) {
         var epicPose = VillagerEpicFightPose.sample(entity, ageInTicks, limbSwingAmount);
         float idle = Mth.clamp(1F - limbSwingAmount * 6F, 0F, 1F);
         if (riding || swimAmount > 0 || entity.getFallFlyingTicks() > 4 || attackTime > 0 || entity.isUsingItem()) {
@@ -148,6 +194,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             BeltClearance.apply(body, leftArm, rightArm, fittedShoulders,
                     leftArmPose == ArmPose.EMPTY, rightArmPose == ArmPose.EMPTY);
         }
+    }
+
+    private void updateSkirt(T entity, float ageInTicks) {
         if (!hasSkirt) {
             return;
         }
@@ -161,7 +210,12 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         float legWidth = childSkirt ? 2.05F : 2.5F;
         float cuffBottom = childSkirt ? 8.35F : 6.45F;
         float handBottom = childSkirt ? 9.15F : 10.15F;
-        activeSkirt.update(ageInTicks, new SkirtCloth.Collider[] {
+        var gravity = new Vector3f(0, .085F, 0);
+        if (entity.isDeadOrDying()) {
+            // A sideways corpse still has world-down gravity in its garment frame.
+            intoSkirtSpace.transformDirection(gravity);
+        }
+        activeSkirt.update(ageInTicks, gravity, new SkirtCloth.Collider[] {
                 new SkirtCloth.Collider(new Matrix4f(),
                         new Vector3f(-3.68F, childSkirt ? 2 : DRESS_TOP, -2.18F),
                         new Vector3f(3.68F, childSkirt ? 13.03F : 12.03F, 2.18F), true),
