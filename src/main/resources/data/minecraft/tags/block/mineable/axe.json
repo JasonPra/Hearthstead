@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "hearthstead:drafting_table",
+    "hearthstead:forester_workbench",
+    "hearthstead:miners_bench",
+    "hearthstead:courier_dispatch_desk",
+    "hearthstead:guard_post",
+    "hearthstead:gravel_sieve",
+    "hearthstead:jail_evidence_chest",
+    "hearthstead:merchant_stock_chest",
+    "hearthstead:prison_bunk"
+  ]
+}

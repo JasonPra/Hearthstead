@@ -1,0 +1,21 @@
+{
+  "block.hearthstead.gravel_path": "Gravel Path",
+  "itemGroup.hearthstead": "Hearthstead",
+  "entity.hearthstead.male_villager": "Male Villager",
+  "item.hearthstead.male_villager_spawn_egg": "Male Villager Spawn Egg",
+  "entity.hearthstead.female_villager": "Female Villager",
+  "item.hearthstead.female_villager_spawn_egg": "Female Villager Spawn Egg",
+  "entity.hearthstead.villager_boy": "Villager Boy",
+  "item.hearthstead.villager_boy_spawn_egg": "Villager Boy Spawn Egg",
+  "entity.hearthstead.villager_girl": "Villager Girl",
+  "item.hearthstead.villager_girl_spawn_egg": "Villager Girl Spawn Egg",
+  "block.hearthstead.drafting_table": "Drafting Table",
+  "block.hearthstead.forester_workbench": "Forester Workbench",
+  "block.hearthstead.miners_bench": "Miner\u2019s Bench",
+  "block.hearthstead.courier_dispatch_desk": "Courier Dispatch Desk",
+  "block.hearthstead.guard_post": "Guard Post",
+  "block.hearthstead.gravel_sieve": "Gravel Sieve",
+  "block.hearthstead.jail_evidence_chest": "Jail Evidence Chest",
+  "block.hearthstead.merchant_stock_chest": "Merchant Stock Chest",
+  "block.hearthstead.prison_bunk": "Prison Bunk"
+}
