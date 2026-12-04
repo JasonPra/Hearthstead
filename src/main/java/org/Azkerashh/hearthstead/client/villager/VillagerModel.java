@@ -78,10 +78,13 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
 
         var body = root.addOrReplaceChild("body",
                 CubeListBuilder.create().texOffs(64, 112).addBox(-3.5f, 2, -2, 7, 11, 4), PartPose.ZERO);
-        // A bib and stitched pocket distinguish the children's outfits from belted adult tunics.
-        cube(body, "shirt_collar", 96, 112, -3, 2, -2.25f, 6, 1.25f, 4.5f);
-        cube(body, "bib", 64, 42, -2.5f, 3.5f, -2.25f, 5, 6, .4f);
-        cube(body, "patch_pocket", 80, 42, -1.65f, 7, -2.55f, 3.3f, 2, .45f);
+        // A wool tunic or kirtle hangs below a narrow woven belt, over linen and hose.
+        float hemY = female ? 21.5f : 16.5f;
+        cube(body, female ? "kirtle_skirt" : "tunic_skirt", 64, 0,
+                -4.05f, 9.6f, -2.38f, 8.1f, hemY - 9.6f, 4.76f);
+        cube(body, "woven_belt", 64, 42, -3.83f, 8.8f, -2.34f, 7.66f, 1.05f, 4.68f);
+        cube(body, "belt_end", 96, 42, 1.35f, 9.15f, -2.6f, .75f, 3.1f, .35f);
+        cube(body, "stitched_hem", 96, 42, -4.1f, hemY - .85f, -2.44f, 8.2f, .91f, 4.88f);
 
         var right = root.addOrReplaceChild("right_arm",
                 CubeListBuilder.create().texOffs(40, 16).addBox(-2, -1, -1.5f, 3, 10, 3),
@@ -89,8 +92,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         var left = root.addOrReplaceChild("left_arm",
                 CubeListBuilder.create().texOffs(40, 16).mirror().addBox(-1, -1, -1.5f, 3, 10, 3),
                 PartPose.offset(4.5f, 3, 0));
-        cube(right, "short_sleeve", 64, 112, -2.2f, -1.15f, -1.72f, 3.4f, 4.7f, 3.44f);
-        cube(left, "short_sleeve", 64, 112, -1.2f, -1.15f, -1.72f, 3.4f, 4.7f, 3.44f);
+        cube(right, "long_sleeve", 96, 112, -2.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
+        cube(left, "long_sleeve", 96, 112, -1.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
+        cube(right, "linen_cuff", 112, 112, -2.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
+        cube(left, "linen_cuff", 112, 112, -1.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
 
         var rightLeg = root.addOrReplaceChild("right_leg",
                 CubeListBuilder.create().texOffs(96, 0).addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
@@ -99,7 +104,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                 CubeListBuilder.create().texOffs(96, 0).mirror().addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
                 PartPose.offset(1.8f, 13, 0));
         for (var leg : new PartDefinition[] {rightLeg, leftLeg}) {
-            cube(leg, "soft_shoe", 96, 32, -1.8f, 9, -2.1f, 3.6f, 2, 3.9f);
+            cube(leg, "leather_turnshoe", 96, 32, -1.8f, 9, -2.1f, 3.6f, 2, 3.9f);
         }
         return LayerDefinition.create(mesh, 128, 128);
     }
@@ -186,6 +191,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                 cube(head, "tied_hair", 64, 64, -2, -5.5f, 3.9f, 4, 3.5f, 2);
                 // Offset the lower and rear faces from the head so the lock can overlap it.
                 cube(head, "side_lock", 64, 64, 3.3f, -5, 2.6f, 1, 4.85f, 1.9f);
+                cube(head, "braid_tail", 64, 64, -1.14f, -3, 4.61f, 2.28f, 4.15f, 1.42f);
             }
         }
         boolean mage = role == Role.MAGE || role == Role.CLERIC,
@@ -200,8 +206,14 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                                         Role.FLETCHER,
                                         Role.ARCHITECT)
                                 .contains(role);
+        boolean wearsDress = female && role == Role.PEASANT;
         float width = torso + .7f;
         cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
+        if (wearsDress) {
+            // Keep the skirt with the torso so the legs animate underneath it independently.
+            cube(body, "dress_skirt", 64, 0, -4.45f, 10.08f, -2.68f, 8.9f, 10.8f, 5.36f);
+            cube(body, "dress_hem", 64, 96, -4.53f, 20.02f, -2.76f, 9.06f, 1.02f, 5.52f);
+        }
         cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);
@@ -249,7 +261,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             if (!tropical) {
                 cube(leg, "boot_cuff", 64, 32, -2.35f, 8, -2.45f, 4.7f, 1.1f, 4.9f);
             }
-            if (role != Role.GUARD && role != Role.RANGER) {
+            if (!wearsDress && role != Role.GUARD && role != Role.RANGER) {
                 cube(
                         leg,
                         "coat_panel",
@@ -395,7 +407,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             cube(body, "patched_vest", 96, 0, -width / 2 - .1f, .5f, -2.65f, width + .2f, 7, 5.3f);
             if (!coveredHead) {
                 // The crown covers the hairline. Short side panels leave the ears and lower hair visible.
-                cube(head, "coif_crown", 64, 96, -4.36f, -8.82f, -4.32f, 8.72f, 1.7f, 8.74f);
+                // Keep the UVs inside the 32-pixel linen swatch while widening the geometry over the hair.
+                head.addOrReplaceChild("coif_crown", CubeListBuilder.create().texOffs(64, 96)
+                        .addBox("linen", -4, -8.82f, -3.95f, 8, 1.7f, 8,
+                                new CubeDeformation(.36f, 0, .37f)), PartPose.ZERO);
                 cube(head, "coif_back", 64, 96, -4.28f, -7.34f, 3.05f, 8.56f, 2.56f, 1.63f);
                 cube(head, "coif_left", 64, 96, -4.49f, -7.28f, -2.9f, .86f, 2.16f, 6.68f);
                 cube(head, "coif_right", 64, 96, 3.63f, -7.28f, -2.9f, .86f, 2.16f, 6.68f);
