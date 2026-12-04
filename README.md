@@ -31,14 +31,18 @@ headroom. In Creative mode, hold a barrier to see the enclosure blocks.
 
 New debug worlds start in Creative. Fly south from the cages to the design area.
 The first row is centered at Z=41 and rows continue south every 42 blocks.
-The five building columns run west to east at X=7, 49, 91, 133, and 175 for
-plains, desert, savanna, snowy, and taiga. They include the distinct vanilla
-abandoned building templates for each style. The fifteen blank plots are west
-of the plains column in five columns of three. Yellow, blue, and white outlines
-mark the 5-, 17-, and 34-block squares. Plots populate as their chunks load and
-are recorded after placement so they can be edited without being rebuilt.
+The building columns are at X=7, 49, 91, 133, and 175 for plains, desert,
+savanna, snowy, and taiga. In new galleries, matching building types align
+across columns inside a yellow concrete outline. Multiple variants of one
+type use extra rows within that outline. Light gray, blue, and white mark
+the individual 5-, 17-, and 34-block squares. Existing galleries keep their
+original coordinates and completed plots so player edits are preserved.
+
 Column signs identify each village set. Each plot sign lists its column, row,
-and building type or marks it as a blank plot.
+and building type. The signs immediately north of each village column list the
+exact biome IDs eligible for that set in regular world generation, grouped by
+the biome's source. Read wrapped ID lines together. The flat regression preset
+places the preview buildings independently of those biome rules.
 
 Use `/villagertraits` near the cages in **Hearthstead Regression Debug** to
 toggle floating labels. They show each villager's appearance and inherited
