@@ -37,6 +37,8 @@ abandoned building templates for each style. The fifteen blank plots are west
 of the plains column in five columns of three. Yellow, blue, and white outlines
 mark the 5-, 17-, and 34-block squares. Plots populate as their chunks load and
 are recorded after placement so they can be edited without being rebuilt.
+Column signs identify each village set. Each plot sign lists its column, row,
+and building type or marks it as a blank plot.
 
 Use `/villagertraits` near the cages in **Hearthstead Regression Debug** to
 toggle floating labels. They show each villager's appearance and inherited

@@ -13,11 +13,15 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor;
@@ -38,7 +42,7 @@ public final class VillageDesignPlots {
     private static final int FIRST_COLUMN_CENTER = 7;
     private static final int BLOCK_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
-    private record Plot(String key, BlockPos center, StructureTemplate building) {
+    private record Plot(String key, BlockPos center, StructureTemplate building, int column, int row, String style) {
     }
 
     private record Layout(List<Plot> plots, int small, int large, int outer) {
@@ -62,12 +66,24 @@ public final class VillageDesignPlots {
         // Build only in loaded chunks and limit each pass. Flying down a column reveals its plots.
         int remaining = 2;
         for (Plot plot : progress.layout.plots()) {
-            if (!progress.completed.contains(plot.key()) && placeIfLoaded(level, plot, progress.layout)) {
+            boolean built = false;
+            if (!progress.completed.contains(plot.key())) {
+                if (!placeIfLoaded(level, plot, progress.layout)) {
+                    continue;
+                }
                 progress.completed.add(plot.key());
                 progress.setDirty();
-                if (--remaining == 0) {
-                    break;
-                }
+                built = true;
+            }
+            // Label existing plots too, without rebuilding them or replacing player blocks.
+            String signKey = "signs/" + plot.key();
+            if (!progress.completed.contains(signKey) && labelIfLoaded(level, plot, progress.layout.outer())) {
+                progress.completed.add(signKey);
+                progress.setDirty();
+                built = true;
+            }
+            if (built && --remaining == 0) {
+                break;
             }
         }
     }
@@ -97,15 +113,17 @@ public final class VillageDesignPlots {
         int[] rows = new int[STYLES.size()];
         var plots = new ArrayList<Plot>();
         templates.forEach((id, template) -> {
-            int column = STYLES.indexOf(id.getPath().split("/")[1]);
+            String style = id.getPath().split("/")[1];
+            int column = STYLES.indexOf(style);
+            int row = rows[column]++;
             plots.add(new Plot(id.toString(), new BlockPos(FIRST_COLUMN_CENTER + column * pitch,
-                    floor, firstCenterZ + rows[column]++ * pitch), template));
+                    floor, firstCenterZ + row * pitch), template, column + 1, row + 1, style));
         });
         for (int column = 0; column < BLANK_COLUMNS; column++) {
             for (int row = 0; row < BLANK_ROWS; row++) {
                 plots.add(new Plot("blank/" + column + "/" + row,
                         new BlockPos(FIRST_COLUMN_CENTER - (column + 1) * pitch,
-                                floor, firstCenterZ + row * pitch), null));
+                                floor, firstCenterZ + row * pitch), null, STYLES.size() + column + 1, row + 1, "blank"));
             }
         }
         return new Layout(List.copyOf(plots), small, large, outer);
@@ -145,6 +163,72 @@ public final class VillageDesignPlots {
                 .addProcessor(JigsawReplacementProcessor.INSTANCE);
         return plot.building().placeInWorld(level, origin, origin, settings,
                 RandomSource.create(center.asLong()), Block.UPDATE_CLIENTS);
+    }
+
+    private static boolean labelIfLoaded(ServerLevel level, Plot plot, int outerWidth) {
+        BlockPos plotSign = plot.center().offset(0, 1, -outerWidth / 2);
+        BlockPos columnSign = new BlockPos(plotSign.getX(), plotSign.getY(), FIRST_ROW_EDGE - 4);
+        if (!isChunkLoaded(level, plotSign) || (plot.row() == 1 && !isChunkLoaded(level, columnSign))) {
+            return false;
+        }
+        if (plot.row() == 1) {
+            placeSign(level, columnSign, List.of("Column " + plot.column(), titleCase(plot.style()),
+                    plot.building() == null ? "Design Plots" : "Village Set", "Rows south"));
+        }
+        placeSign(level, plotSign, plotSignLines(plot));
+        return true;
+    }
+
+    private static List<String> plotSignLines(Plot plot) {
+        var lines = new ArrayList<String>();
+        lines.add("C" + plot.column() + " / Row " + plot.row());
+        if (plot.building() == null) {
+            lines.add("Blank Plot");
+            return lines;
+        }
+
+        String template = plot.key().substring(plot.key().lastIndexOf('/') + 1)
+                .substring(plot.style().length() + 1);
+        if (plot.key().contains("/zombie/")) {
+            template = "abandoned_" + template;
+        }
+        String line = "";
+        for (String part : template.split("_")) {
+            String word = titleCase(part);
+            if (!line.isEmpty() && line.length() + 1 + word.length() > 14) {
+                lines.add(line);
+                line = "";
+            }
+            line = line.isEmpty() ? word : line + " " + word;
+        }
+        if (!line.isEmpty()) {
+            lines.add(line);
+        }
+        return lines;
+    }
+
+    private static String titleCase(String word) {
+        return Character.toUpperCase(word.charAt(0)) + word.substring(1);
+    }
+
+    private static boolean isChunkLoaded(ServerLevel level, BlockPos pos) {
+        return level.getChunkSource().getChunkNow(
+                SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ())) != null;
+    }
+
+    private static void placeSign(ServerLevel level, BlockPos pos, List<String> lines) {
+        if (!level.isEmptyBlock(pos)) {
+            return;
+        }
+        level.setBlockAndUpdate(pos, Blocks.OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 8));
+        if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
+            var text = new SignText();
+            for (int i = 0; i < Math.min(4, lines.size()); i++) {
+                text = text.setMessage(i, Component.literal(lines.get(i)));
+            }
+            sign.setText(text, true);
+            sign.setText(text, false);
+        }
     }
 
     private static boolean hasLoadedChunks(ServerLevel level, BlockPos center, int margin) {
