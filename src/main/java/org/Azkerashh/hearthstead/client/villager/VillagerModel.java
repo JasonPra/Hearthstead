@@ -1,8 +1,14 @@
 package org.Azkerashh.hearthstead.client.villager;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Riftfall villager geometry. Garment parts follow the inherited humanoid animations
@@ -41,6 +47,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         WINTER
     }
 
+    private final boolean hasSkirt;
+    private final boolean childSkirt;
+    private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
+    private SkirtCloth activeSkirt;
+
     public VillagerModel(Role role, boolean female) {
         this(role, female, false);
     }
@@ -52,10 +63,57 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     public VillagerModel(
             Role role, boolean female, boolean helmeted, Cut cut) {
         super(layer(role, female, helmeted, cut).bakeRoot());
+        hasSkirt = female && role == Role.PEASANT;
+        childSkirt = false;
     }
 
     VillagerModel(boolean female, boolean child) {
         super((child ? childLayer(female) : layer(Role.PEASANT, female)).bakeRoot());
+        hasSkirt = female;
+        childSkirt = child;
+    }
+
+    @Override
+    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
+            float netHeadYaw, float headPitch) {
+        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+        if (!hasSkirt) {
+            return;
+        }
+        activeSkirt = skirts.computeIfAbsent(entity, ignored -> childSkirt
+                ? new SkirtCloth(9.6F, 21.5F, 4.1F, 2.6F)
+                : new SkirtCloth(10.1F, 21F, 4.5F, 2.85F));
+        var bodyPose = new PoseStack();
+        body.translateAndRotate(bodyPose);
+        var intoSkirtSpace = new Matrix4f(bodyPose.last().pose()).invert();
+        activeSkirt.update(ageInTicks, skirtLeg(leftLeg, intoSkirtSpace), skirtLeg(rightLeg, intoSkirtSpace));
+    }
+
+    private SkirtCloth.Leg skirtLeg(ModelPart leg, Matrix4f intoSkirtSpace) {
+        var legPose = new PoseStack();
+        leg.translateAndRotate(legPose);
+        var matrix = intoSkirtSpace.mul(legPose.last().pose(), new Matrix4f());
+        // Collision runs from the hip through the shin, using the same final pose as rendering.
+        var hip = matrix.transformPosition(new Vector3f()).mul(16);
+        var ankle = matrix.transformPosition(new Vector3f(0, (childSkirt ? 10F : 11F) / 16, 0)).mul(16);
+        return new SkirtCloth.Leg(hip, ankle, childSkirt ? 2.4F : 2.8F);
+    }
+
+    @Override
+    public void renderToBuffer(PoseStack pose, VertexConsumer sink, int light, int overlay, int color) {
+        super.renderToBuffer(pose, sink, light, overlay, color);
+        if (activeSkirt == null || !body.visible) {
+            return;
+        }
+        pose.pushPose();
+        if (young) {
+            // Match the child body transform used by HumanoidModel's AgeableListModel.
+            pose.scale(.5F, .5F, .5F);
+            pose.translate(0, 24F / 16, 0);
+        }
+        body.translateAndRotate(pose);
+        activeSkirt.render(pose.last(), sink, light, overlay, color);
+        pose.popPose();
     }
 
     private static LayerDefinition childLayer(boolean female) {
@@ -79,12 +137,13 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         var body = root.addOrReplaceChild("body",
                 CubeListBuilder.create().texOffs(64, 112).addBox(-3.5f, 2, -2, 7, 11, 4), PartPose.ZERO);
         // A wool tunic or kirtle hangs below a narrow woven belt, over linen and hose.
-        float hemY = female ? 21.5f : 16.5f;
-        cube(body, female ? "kirtle_skirt" : "tunic_skirt", 64, 0,
-                -4.05f, 9.6f, -2.38f, 8.1f, hemY - 9.6f, 4.76f);
+        if (!female) {
+            float hemY = 16.5f;
+            cube(body, "tunic_skirt", 64, 0, -4.05f, 9.6f, -2.38f, 8.1f, hemY - 9.6f, 4.76f);
+            cube(body, "stitched_hem", 96, 42, -4.1f, hemY - .85f, -2.44f, 8.2f, .91f, 4.88f);
+        }
         cube(body, "woven_belt", 64, 42, -3.83f, 8.8f, -2.34f, 7.66f, 1.05f, 4.68f);
         cube(body, "belt_end", 96, 42, 1.35f, 9.15f, -2.6f, .75f, 3.1f, .35f);
-        cube(body, "stitched_hem", 96, 42, -4.1f, hemY - .85f, -2.44f, 8.2f, .91f, 4.88f);
 
         var right = root.addOrReplaceChild("right_arm",
                 CubeListBuilder.create().texOffs(40, 16).addBox(-2, -1, -1.5f, 3, 10, 3),
@@ -209,11 +268,6 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         boolean wearsDress = female && role == Role.PEASANT;
         float width = torso + .7f;
         cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
-        if (wearsDress) {
-            // Keep the skirt with the torso so the legs animate underneath it independently.
-            cube(body, "dress_skirt", 64, 0, -4.45f, 10.08f, -2.68f, 8.9f, 10.8f, 5.36f);
-            cube(body, "dress_hem", 64, 96, -4.53f, 20.02f, -2.76f, 9.06f, 1.02f, 5.52f);
-        }
         cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);
