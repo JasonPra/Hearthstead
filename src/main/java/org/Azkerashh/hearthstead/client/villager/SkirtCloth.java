@@ -145,6 +145,26 @@ final class SkirtCloth {
         }
     }
 
+    float sideAt(float y, float z, float side) {
+        if (y < rest[0].y - .5F) {
+            return 0;
+        }
+        rayOrigin.set(0, y, z);
+        rayDirection.set(side, 0, 0);
+        float farthest = 0;
+        for (int row = 0; row < ROWS - 1; row++) {
+            for (int col = 0; col < AROUND; col++) {
+                var a = positions[index(row, col)];
+                var b = positions[index(row + 1, col)];
+                var c = positions[index(row + 1, col + 1)];
+                var d = positions[index(row, col + 1)];
+                farthest = Math.max(farthest, Intersectionf.intersectRayTriangle(rayOrigin, rayDirection, a, b, c, .001F));
+                farthest = Math.max(farthest, Intersectionf.intersectRayTriangle(rayOrigin, rayDirection, a, c, d, .001F));
+            }
+        }
+        return farthest;
+    }
+
     void render(PoseStack.Pose pose, VertexConsumer sink, int light, int overlay, int color) {
         var normal = new Vector3f();
         for (int row = 0; row < ROWS - 1; row++) {

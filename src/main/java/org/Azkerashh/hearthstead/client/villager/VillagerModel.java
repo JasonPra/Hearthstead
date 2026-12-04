@@ -63,6 +63,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
 
     private final boolean hasSkirt;
     private final boolean childSkirt;
+    private final CuffCloth cuffs;
     private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
     private SkirtCloth activeSkirt;
 
@@ -79,12 +80,14 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         super(layer(role, female, helmeted, cut).bakeRoot());
         hasSkirt = female && role == Role.PEASANT;
         childSkirt = false;
+        cuffs = role == Role.PEASANT && cut == Cut.STANDARD ? new CuffCloth() : null;
     }
 
     VillagerModel(boolean female, boolean child) {
         super((child ? childLayer(female) : layer(Role.PEASANT, female)).bakeRoot());
         hasSkirt = female;
         childSkirt = child;
+        cuffs = child ? null : new CuffCloth();
     }
 
     @Override
@@ -121,7 +124,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             rightArm.z -= shoulderZ;
         }
         // Keep the resting angle small; the inhale adds a little more wrist clearance.
-        float armRoll = (fittedShoulders ? .038F * idle : 0F) + .035F * inhale;
+        float armRoll = (fittedShoulders ? .045F * idle : 0F) + .035F * inhale;
         if (leftArmPose == ArmPose.EMPTY) {
             leftArm.y -= .20F * inhale;
             leftArm.zRot -= armRoll;
@@ -177,7 +180,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     @Override
     public void renderToBuffer(PoseStack pose, VertexConsumer sink, int light, int overlay, int color) {
         super.renderToBuffer(pose, sink, light, overlay, color);
-        if (!hasSkirt || !body.visible || body.skipDraw) {
+        if ((!hasSkirt && cuffs == null) || !body.visible || body.skipDraw) {
             return;
         }
         pose.pushPose();
@@ -187,13 +190,30 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             pose.translate(0, 24F / 16, 0);
         }
         body.translateAndRotate(pose);
-        if (!childSkirt) {
+        if (cuffs != null) {
+            var bodyPose = new PoseStack();
+            body.translateAndRotate(bodyPose);
+            var intoBody = new Matrix4f(bodyPose.last().pose()).invert();
+            renderCuff(pose.last(), sink, intoBody, leftArm, true, light, overlay, color);
+            renderCuff(pose.last(), sink, intoBody, rightArm, false, light, overlay, color);
+        }
+        if (hasSkirt && !childSkirt) {
             renderBodice(pose.last(), sink, light, overlay, color);
         }
         if (activeSkirt != null) {
             activeSkirt.render(pose.last(), sink, light, overlay, color);
         }
         pose.popPose();
+    }
+
+    private void renderCuff(PoseStack.Pose pose, VertexConsumer sink, Matrix4f intoBody,
+            ModelPart arm, boolean left, int light, int overlay, int color) {
+        if (arm.visible && !arm.skipDraw) {
+            var armPose = new PoseStack();
+            arm.translateAndRotate(armPose);
+            var armToBody = intoBody.mul(armPose.last().pose(), new Matrix4f());
+            cuffs.render(pose, sink, armToBody, left, hasSkirt, activeSkirt, light, overlay, color);
+        }
     }
 
     private static void renderBodice(PoseStack.Pose pose, VertexConsumer sink, int light, int overlay, int color) {
@@ -418,17 +438,19 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                     arm + .4f,
                     tropical ? 4 : mage ? 10 : 8,
                     4.5f);
-            cube(
-                    limb,
-                    "turned_cuff",
-                    96,
-                    0,
-                    x - .45f,
-                    tropical ? 0.5f : mage ? 6.5f : 4.5f,
-                    -2.5f,
-                    arm + .9f,
-                    1.8f,
-                    5);
+            if (role != Role.PEASANT || cut != Cut.STANDARD) {
+                cube(
+                        limb,
+                        "turned_cuff",
+                        96,
+                        0,
+                        x - .45f,
+                        tropical ? 0.5f : mage ? 6.5f : 4.5f,
+                        -2.5f,
+                        arm + .9f,
+                        1.8f,
+                        5);
+            }
         }
         for (var leg : new PartDefinition[] {rl, ll}) {
             cube(
