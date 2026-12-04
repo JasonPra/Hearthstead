@@ -58,6 +58,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private static final float DRESS_DEPTH = 4.6F;
     private static final float BODICE_CONTOUR_DEPTH = 1.12F;
     private static final float BODICE_CONTOUR_CENTER = 3.15F;
+    private static final float NECKLINE_END = (1F - DRESS_TOP) / DRESS_HEIGHT;
+    private static final float[] BODICE_COLUMNS = {0, .11F, .25F, .5F, .75F, .89F, 1};
 
     private final boolean hasSkirt;
     private final boolean childSkirt;
@@ -188,16 +190,18 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
 
     private static void renderBodice(PoseStack.Pose pose, VertexConsumer sink, int light, int overlay, int color) {
         // Replace the tunic's flat front with a faceted cloth panel that joins the original sides.
-        for (int row = 0; row < 8; row++) {
-            for (int col = 0; col < 4; col++) {
-                float u0 = col / 4F;
-                float u1 = (col + 1) / 4F;
-                float v0 = bodiceRow(row);
-                float v1 = bodiceRow(row + 1);
-                bodiceVertex(pose, sink, u1, v0, light, overlay, color);
-                bodiceVertex(pose, sink, u0, v0, light, overlay, color);
-                bodiceVertex(pose, sink, u0, v1, light, overlay, color);
-                bodiceVertex(pose, sink, u1, v1, light, overlay, color);
+        for (int row = 0; row < 9; row++) {
+            float v0 = bodiceRow(row);
+            float v1 = bodiceRow(row + 1);
+            for (int col = 0; col < BODICE_COLUMNS.length - 1; col++) {
+                float u0 = BODICE_COLUMNS[col];
+                float u1 = BODICE_COLUMNS[col + 1];
+                // The strip is a linen section of the same surface, with identical shared positions.
+                boolean linen = row == 0 && col > 0 && col < BODICE_COLUMNS.length - 2;
+                bodiceVertex(pose, sink, u1, v0, linen, light, overlay, color);
+                bodiceVertex(pose, sink, u0, v0, linen, light, overlay, color);
+                bodiceVertex(pose, sink, u0, v1, linen, light, overlay, color);
+                bodiceVertex(pose, sink, u1, v1, linen, light, overlay, color);
             }
         }
     }
@@ -205,11 +209,15 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private static float bodiceRow(int row) {
         // Place a seam-free mesh row at the contour's peak, independent of the tunic length.
         float peak = (BODICE_CONTOUR_CENTER - DRESS_TOP) / DRESS_HEIGHT;
-        return row <= 3 ? peak * row / 3F : Mth.lerp((row - 3) / 5F, peak, 1F);
+        if (row == 0) {
+            return 0;
+        }
+        return row <= 4 ? Mth.lerp((row - 1) / 3F, NECKLINE_END, peak)
+                : Mth.lerp((row - 4) / 5F, peak, 1F);
     }
 
     private static void bodiceVertex(PoseStack.Pose pose, VertexConsumer sink, float u, float v,
-            int light, int overlay, int color) {
+            boolean linen, int light, int overlay, int color) {
         float height = DRESS_TOP + v * DRESS_HEIGHT;
         float contour = Math.clamp(1 - Math.abs(height - BODICE_CONTOUR_CENTER) / 3.15F, 0, 1);
         float across = 4 * u * (1 - u);
@@ -217,9 +225,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         float dx = -BODICE_CONTOUR_DEPTH * (4 - 8 * u) * contour / DRESS_WIDTH;
         float dy = contour > 0 ? BODICE_CONTOUR_DEPTH * across * Math.signum(height - BODICE_CONTOUR_CENTER) / 3.15F : 0;
         float normal = (float) Math.sqrt(dx * dx + dy * dy + 1);
+        float textureU = linen ? 64 + u * 8 : 64 + DRESS_DEPTH + u * DRESS_WIDTH;
+        float textureV = linen ? 101 + v / NECKLINE_END : DRESS_DEPTH + v * DRESS_HEIGHT;
         sink.addVertex(pose, (u - .5F) * DRESS_WIDTH / 16, height / 16, depth / 16)
-                .setColor(color).setUv((64 + DRESS_DEPTH + u * DRESS_WIDTH) / 128,
-                        (DRESS_DEPTH + v * DRESS_HEIGHT) / 128)
+                .setColor(color).setUv(textureU / 128, textureV / 128)
                 .setOverlay(overlay).setLight(light).setNormal(pose, dx / normal, dy / normal, -1 / normal);
     }
 
@@ -382,7 +391,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         } else {
             cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
         }
-        cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
+        if (!wearsDress) {
+            cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
+        }
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);
         for (var limb : new PartDefinition[] {right, left}) {
