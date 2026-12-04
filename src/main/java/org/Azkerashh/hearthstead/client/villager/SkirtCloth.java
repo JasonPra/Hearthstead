@@ -30,12 +30,17 @@ final class SkirtCloth {
         for (int row = 0; row < ROWS; row++) {
             float t = row / (float) (ROWS - 1);
             for (int col = 0; col < AROUND; col++) {
-                double angle = (col + .5) * Math.TAU / AROUND;
-                // The belt is rectangular. Round the fabric progressively as it falls away from it.
-                float curve = .36F + .26F * t;
+                double angle = Math.PI / 4 + col * Math.TAU / AROUND;
+                double cos = Math.cos(angle);
+                double sin = Math.sin(angle);
+                // Put a vertex on each belt corner. Blend into the drape below the pinned ring.
+                double square = Math.max(Math.abs(cos), Math.abs(sin));
+                float blend = Math.min(1, t * 3);
                 float flare = t * t * (3 - 2 * t);
-                float x = roundedSquare(Math.cos(angle), curve) * halfWidth * (.84F + .16F * flare);
-                float z = roundedSquare(Math.sin(angle), curve) * halfDepth * (.85F + .15F * flare);
+                float x = (float) (cos / square * (1 - blend) + roundedSquare(cos) * blend)
+                        * halfWidth * (.88F + .12F * flare);
+                float z = (float) (sin / square * (1 - blend) + roundedSquare(sin) * blend)
+                        * halfDepth * (.88F + .12F * flare);
                 int index = index(row, col);
                 rest[index] = new Vector3f(x, waist + t * (hem - waist), z);
                 positions[index] = new Vector3f(rest[index]);
@@ -44,8 +49,8 @@ final class SkirtCloth {
         }
     }
 
-    private static float roundedSquare(double value, float curve) {
-        return (float) Math.copySign(Math.pow(Math.abs(value), curve), value);
+    private static float roundedSquare(double value) {
+        return (float) Math.copySign(Math.pow(Math.abs(value), .62), value);
     }
 
     void update(float age, Collider[] colliders) {

@@ -53,9 +53,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
 
     private static final float DRESS_WIDTH = 7.7F;
     private static final float DRESS_TOP = -.2F;
-    private static final float DRESS_HEIGHT = 11.5F;
+    private static final float DRESS_HEIGHT = 10.15F;
     private static final float DRESS_FRONT = -2.49F;
     private static final float DRESS_DEPTH = 4.6F;
+    private static final float BODICE_CONTOUR_DEPTH = 1.12F;
 
     private final boolean hasSkirt;
     private final boolean childSkirt;
@@ -101,8 +102,13 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         // A deterministic phase offset keeps villagers from inhaling in unison.
         float phase = (entity.getId() & 31) * .41F;
         float inhale = (.5F - .5F * Mth.cos(ageInTicks * .083F + phase)) * idle;
-        body.xScale = 1F + .009F * inhale;
-        body.zScale = 1F + .024F * inhale;
+        body.xScale = 1F + .016F * inhale;
+        body.zScale = 1F + .056F * inhale;
+        body.yScale = 1F + .025F * inhale;
+        // Stretch upward from the belt line. The shoulders lift without swinging the arms.
+        body.y -= 10F * (body.yScale - 1F);
+        leftArm.y -= .20F * inhale;
+        rightArm.y -= .20F * inhale;
         if (!hasSkirt) {
             return;
         }
@@ -118,8 +124,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         float handBottom = childSkirt ? 9.15F : 10.15F;
         activeSkirt.update(ageInTicks, new SkirtCloth.Collider[] {
                 new SkirtCloth.Collider(new Matrix4f(),
-                        new Vector3f(-3.53F, childSkirt ? 2 : DRESS_TOP, -2.03F),
-                        new Vector3f(3.53F, childSkirt ? 13.03F : 12.03F, 2.03F), true),
+                        new Vector3f(-3.68F, childSkirt ? 2 : DRESS_TOP, -2.18F),
+                        new Vector3f(3.68F, childSkirt ? 13.03F : 12.03F, 2.18F), true),
                 skirtCollider(leftLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
                         legWidth, legBottom, 2.55F, true),
                 skirtCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
@@ -190,9 +196,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         float height = DRESS_TOP + v * DRESS_HEIGHT;
         float contour = Math.clamp(1 - Math.abs(height - 3.9F) / 3.15F, 0, 1);
         float across = 4 * u * (1 - u);
-        float depth = DRESS_FRONT - .72F * across * contour;
-        float dx = -.72F * (4 - 8 * u) * contour / DRESS_WIDTH;
-        float dy = contour > 0 ? .72F * across * Math.signum(height - 3.9F) / 3.15F : 0;
+        float depth = DRESS_FRONT - BODICE_CONTOUR_DEPTH * across * contour;
+        float dx = -BODICE_CONTOUR_DEPTH * (4 - 8 * u) * contour / DRESS_WIDTH;
+        float dy = contour > 0 ? BODICE_CONTOUR_DEPTH * across * Math.signum(height - 3.9F) / 3.15F : 0;
         float normal = (float) Math.sqrt(dx * dx + dy * dy + 1);
         sink.addVertex(pose, (u - .5F) * DRESS_WIDTH / 16, height / 16, depth / 16)
                 .setColor(color).setUv((64 + DRESS_DEPTH + u * DRESS_WIDTH) / 128,
