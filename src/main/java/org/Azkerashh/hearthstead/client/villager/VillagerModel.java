@@ -94,6 +94,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
             float netHeadYaw, float headPitch) {
         super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+        leftArm.getChild("lower").resetPose();
+        rightArm.getChild("lower").resetPose();
+        leftLeg.getChild("lower").resetPose();
+        rightLeg.getChild("lower").resetPose();
+        var epicPose = VillagerEpicFightPose.sample(entity, ageInTicks, limbSwingAmount);
         float idle = Mth.clamp(1F - limbSwingAmount * 6F, 0F, 1F);
         if (riding || swimAmount > 0 || entity.getFallFlyingTicks() > 4 || attackTime > 0 || entity.isUsingItem()) {
             idle = 0F;
@@ -104,6 +109,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         }
         if (leftArmPose == ArmPose.EMPTY) {
             AnimationUtils.bobModelPart(leftArm, ageInTicks, idle);
+        }
+        if (epicPose != null) {
+            idle *= 1F - epicPose.blend();
         }
         // A deterministic phase offset keeps villagers from inhaling in unison.
         float phase = (entity.getId() & 31) * .41F;
@@ -133,6 +141,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             rightArm.y -= .20F * inhale;
             rightArm.zRot += armRoll;
         }
+        if (epicPose != null) {
+            epicPose.apply(this);
+        }
         if (cuffs != null && !riding && swimAmount <= 0 && attackTime <= 0 && !entity.isUsingItem()) {
             BeltClearance.apply(body, leftArm, rightArm, fittedShoulders,
                     leftArmPose == ArmPose.EMPTY, rightArmPose == ArmPose.EMPTY);
@@ -154,27 +165,48 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                 new SkirtCloth.Collider(new Matrix4f(),
                         new Vector3f(-3.68F, childSkirt ? 2 : DRESS_TOP, -2.18F),
                         new Vector3f(3.68F, childSkirt ? 13.03F : 12.03F, 2.18F), true),
-                skirtCollider(leftLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
+                upperCollider(leftLeg, intoSkirtSpace, -legWidth, -.35F, -2.35F,
+                        legWidth, leftLeg.getChild("lower").y + .3F, 2.35F, true),
+                upperCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.35F,
+                        legWidth, rightLeg.getChild("lower").y + .3F, 2.35F, true),
+                lowerCollider(leftLeg, intoSkirtSpace, -legWidth, -.3F, -2.95F,
                         legWidth, legBottom, 2.55F, true),
-                skirtCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
+                lowerCollider(rightLeg, intoSkirtSpace, -legWidth, -.3F, -2.95F,
                         legWidth, legBottom, 2.55F, true),
-                // Split the posed sleeve and hand bounds so a hand cannot make a sleeve-sized dent.
-                skirtCollider(leftArm, intoSkirtSpace, -1.55F, -2.4F, -2.65F,
+                upperCollider(leftArm, intoSkirtSpace, -1.55F, -2.4F, -2.65F,
+                        2.55F, leftArm.getChild("lower").y + .25F, 2.65F, false),
+                upperCollider(rightArm, intoSkirtSpace, -2.55F, -2.4F, -2.65F,
+                        1.55F, rightArm.getChild("lower").y + .25F, 2.65F, false),
+                lowerCollider(leftArm, intoSkirtSpace, -1.55F, -.25F, -2.65F,
                         2.55F, cuffBottom, 2.65F, false),
-                skirtCollider(rightArm, intoSkirtSpace, -2.55F, -2.4F, -2.65F,
+                lowerCollider(rightArm, intoSkirtSpace, -2.55F, -.25F, -2.65F,
                         1.55F, cuffBottom, 2.65F, false),
-                skirtCollider(leftArm, intoSkirtSpace, -1.15F, cuffBottom - .2F, -2.15F,
+                lowerCollider(leftArm, intoSkirtSpace, -1.15F, cuffBottom - .2F - leftArm.getChild("lower").y, -2.15F,
                         2.15F, handBottom, 2.15F, false),
-                skirtCollider(rightArm, intoSkirtSpace, -2.15F, cuffBottom - .2F, -2.15F,
+                lowerCollider(rightArm, intoSkirtSpace, -2.15F, cuffBottom - .2F - rightArm.getChild("lower").y, -2.15F,
                         1.15F, handBottom, 2.15F, false)
         });
     }
 
-    private static SkirtCloth.Collider skirtCollider(ModelPart part, Matrix4f intoSkirtSpace,
+    private static SkirtCloth.Collider upperCollider(ModelPart part, Matrix4f intoSkirtSpace,
             float minX, float minY, float minZ, float maxX, float maxY, float maxZ, boolean insideSkirt) {
-        var partPose = new PoseStack();
-        part.translateAndRotate(partPose);
-        var partToSkirt = intoSkirtSpace.mul(partPose.last().pose(), new Matrix4f());
+        var pose = new PoseStack();
+        part.translateAndRotate(pose);
+        return skirtCollider(pose, intoSkirtSpace, minX, minY, minZ, maxX, maxY, maxZ, insideSkirt);
+    }
+
+    private static SkirtCloth.Collider lowerCollider(ModelPart part, Matrix4f intoSkirtSpace,
+            float minX, float minY, float minZ, float maxX, float maxY, float maxZ, boolean insideSkirt) {
+        var pose = new PoseStack();
+        part.translateAndRotate(pose);
+        var lower = part.getChild("lower");
+        lower.translateAndRotate(pose);
+        return skirtCollider(pose, intoSkirtSpace, minX, minY, minZ, maxX, maxY - lower.y, maxZ, insideSkirt);
+    }
+
+    private static SkirtCloth.Collider skirtCollider(PoseStack pose, Matrix4f intoSkirtSpace,
+            float minX, float minY, float minZ, float maxX, float maxY, float maxZ, boolean insideSkirt) {
+        var partToSkirt = intoSkirtSpace.mul(pose.last().pose(), new Matrix4f());
         // Keep dimensions and collision transforms in model pixels throughout the solver.
         partToSkirt.setTranslation(partToSkirt.m30() * 16, partToSkirt.m31() * 16, partToSkirt.m32() * 16);
         return new SkirtCloth.Collider(partToSkirt.invert(),
@@ -215,6 +247,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         if (arm.visible && !arm.skipDraw) {
             var armPose = new PoseStack();
             arm.translateAndRotate(armPose);
+            var forearm = arm.getChild("lower");
+            forearm.translateAndRotate(armPose);
+            armPose.translate(0, -forearm.y / 16F, 0);
             var armToBody = intoBody.mul(armPose.last().pose(), new Matrix4f());
             cuffs.render(pose, sink, armToBody, left, hasSkirt, activeSkirt, light, overlay, color);
         }
@@ -293,27 +328,47 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         cube(body, "woven_belt", 64, 42, -3.83f, 8.8f, -2.34f, 7.66f, 1.05f, 4.68f);
         cube(body, "belt_end", 96, 42, 1.35f, 9.15f, -2.6f, .75f, 3.1f, .35f);
 
-        var right = root.addOrReplaceChild("right_arm",
-                CubeListBuilder.create().texOffs(40, 16).addBox(-2, -1, -1.5f, 3, 10, 3),
-                PartPose.offset(-4.5f, 3, 0));
-        var left = root.addOrReplaceChild("left_arm",
-                CubeListBuilder.create().texOffs(40, 16).mirror().addBox(-1, -1, -1.5f, 3, 10, 3),
-                PartPose.offset(4.5f, 3, 0));
-        cube(right, "long_sleeve", 96, 112, -2.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
-        cube(left, "long_sleeve", 96, 112, -1.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
-        cube(right, "linen_cuff", 112, 112, -2.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
-        cube(left, "linen_cuff", 112, 112, -1.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
+        var right = limb(root, "right_arm", PartPose.offset(-4.5f, 3, 0),
+                40, 16, false, -2, -1, -1.5f, 3, 10, 3, 4);
+        var left = limb(root, "left_arm", PartPose.offset(4.5f, 3, 0),
+                40, 16, true, -1, -1, -1.5f, 3, 10, 3, 4);
+        right.clothing("long_sleeve", 96, 112, -2.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
+        left.clothing("long_sleeve", 96, 112, -1.2f, -1.15f, -1.72f, 3.4f, 8.5f, 3.44f);
+        right.clothing("linen_cuff", 112, 112, -2.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
+        left.clothing("linen_cuff", 112, 112, -1.23f, 7.2f, -1.76f, 3.46f, 1.05f, 3.52f);
 
-        var rightLeg = root.addOrReplaceChild("right_leg",
-                CubeListBuilder.create().texOffs(96, 0).addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
-                PartPose.offset(-1.8f, 13, 0));
-        var leftLeg = root.addOrReplaceChild("left_leg",
-                CubeListBuilder.create().texOffs(96, 0).mirror().addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
-                PartPose.offset(1.8f, 13, 0));
-        for (var leg : new PartDefinition[] {rightLeg, leftLeg}) {
-            cube(leg, "leather_turnshoe", 96, 32, -1.8f, 9, -2.1f, 3.6f, 2, 3.9f);
+        var rightLeg = limb(root, "right_leg", PartPose.offset(-1.8f, 13, 0),
+                96, 0, false, -1.7f, 0, -1.7f, 3.4f, 11, 3.4f, 5);
+        var leftLeg = limb(root, "left_leg", PartPose.offset(1.8f, 13, 0),
+                96, 0, true, -1.7f, 0, -1.7f, 3.4f, 11, 3.4f, 5);
+        for (var leg : new LimbDefinition[] {rightLeg, leftLeg}) {
+            leg.clothing("leather_turnshoe", 96, 32, -1.8f, 9, -2.1f, 3.6f, 2, 3.9f);
         }
         return LayerDefinition.create(mesh, 128, 128);
+    }
+
+    private static LimbDefinition limb(PartDefinition parent, String name, PartPose pose,
+            int u, int v, boolean mirror, float x, float y, float z, float w, float h, float d, int pivot) {
+        var upper = parent.addOrReplaceChild(name, CubeListBuilder.create()
+                .texOffs(u, v).mirror(mirror).addBox(x, y, z, w, pivot - y, d), pose);
+        var lower = upper.addOrReplaceChild("lower", CubeListBuilder.create()
+                .texOffs(u, v + (int) (pivot - y)).mirror(mirror).addBox(x, 0, z, w, y + h - pivot, d),
+                PartPose.offset(0, pivot, 0));
+        return new LimbDefinition(upper, lower, pivot);
+    }
+
+    private record LimbDefinition(PartDefinition upper, PartDefinition lower, int pivot) {
+        void clothing(String name, int u, int v, float x, float y, float z, float w, float h, float d) {
+            float upperHeight = Math.min(h, pivot - y);
+            if (upperHeight > 0) {
+                cube(upper, name, u, v, x, y, z, w, upperHeight, d);
+            }
+            float lowerStart = Math.max(y, pivot);
+            float lowerHeight = y + h - lowerStart;
+            if (lowerHeight > 0) {
+                cube(lower, name, u, v + Math.round(lowerStart - y), x, lowerStart - pivot, z, w, lowerHeight, d);
+            }
+        }
     }
 
     private static PartDefinition cube(
@@ -363,34 +418,14 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                                 .texOffs(16, 16)
                                 .addBox(-torso / 2, 0, -2, torso, 12, 4),
                         PartPose.ZERO);
-        var right =
-                root.addOrReplaceChild(
-                        "right_arm",
-                        CubeListBuilder.create()
-                                .texOffs(40, 16)
-                                .addBox(1 - arm, -2, -2, arm, 12, 4),
-                        PartPose.offset(-shoulder, 2, 0));
-        var left =
-                root.addOrReplaceChild(
-                        "left_arm",
-                        CubeListBuilder.create()
-                                .texOffs(40, 16)
-                                .mirror()
-                                .addBox(-1, -2, -2, arm, 12, 4),
-                        PartPose.offset(shoulder, 2, 0));
-        var rl =
-                root.addOrReplaceChild(
-                        "right_leg",
-                        CubeListBuilder.create().texOffs(0, 16).addBox(-2, 0, -2, 4, 12, 4),
-                        PartPose.offset(-1.9f, 12, 0));
-        var ll =
-                root.addOrReplaceChild(
-                        "left_leg",
-                        CubeListBuilder.create()
-                                .texOffs(0, 16)
-                                .mirror()
-                                .addBox(-2, 0, -2, 4, 12, 4),
-                        PartPose.offset(1.9f, 12, 0));
+        var right = limb(root, "right_arm", PartPose.offset(-shoulder, 2, 0),
+                40, 16, false, 1 - arm, -2, -2, arm, 12, 4, 4);
+        var left = limb(root, "left_arm", PartPose.offset(shoulder, 2, 0),
+                40, 16, true, -1, -2, -2, arm, 12, 4, 4);
+        var rl = limb(root, "right_leg", PartPose.offset(-1.9f, 12, 0),
+                0, 16, false, -2, 0, -2, 4, 12, 4, 6);
+        var ll = limb(root, "left_leg", PartPose.offset(1.9f, 12, 0),
+                0, 16, true, -2, 0, -2, 4, 12, 4, 6);
         if (!coveredHead && role != Role.CLERIC) {
             cube(head, "hair_crown", 64, 64, -4.2f, -8.35f, -4.15f, 8.4f, 1.8f, 8.3f);
             cube(head, "hair_back", 64, 64, -4.15f, -6.6f, 2.9f, 8.3f, 5.3f, 1.4f);
@@ -428,12 +463,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         }
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);
-        for (var limb : new PartDefinition[] {right, left}) {
+        for (var limb : new LimbDefinition[] {right, left}) {
             boolean r = limb == right;
             float x = r ? 1 - arm : -1;
-            cube(
-                    limb,
-                    "layered_sleeve",
+            limb.clothing("layered_sleeve",
                     64,
                     0,
                     x - .2f,
@@ -443,9 +476,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                     tropical ? 4 : mage ? 10 : 8,
                     4.5f);
             if (role != Role.PEASANT || cut != Cut.STANDARD) {
-                cube(
-                        limb,
-                        "turned_cuff",
+                limb.clothing("turned_cuff",
                         96,
                         0,
                         x - .45f,
@@ -456,10 +487,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                         5);
             }
         }
-        for (var leg : new PartDefinition[] {rl, ll}) {
-            cube(
-                    leg,
-                    "leather_boot",
+        for (var leg : new LimbDefinition[] {rl, ll}) {
+            leg.clothing("leather_boot",
                     64,
                     32,
                     -2.15f,
@@ -469,15 +498,13 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                     tropical ? 1.5f : 3.7f,
                     4.8f);
             if (tropical) {
-                cube(leg, "bare_shin", 32, 32, -2.03f, 4.3f, -2.03f, 4.06f, 6.3f, 4.06f);
+                leg.clothing("bare_shin", 32, 32, -2.03f, 4.3f, -2.03f, 4.06f, 6.3f, 4.06f);
             }
             if (!tropical) {
-                cube(leg, "boot_cuff", 64, 32, -2.35f, 8, -2.45f, 4.7f, 1.1f, 4.9f);
+                leg.clothing("boot_cuff", 64, 32, -2.35f, 8, -2.45f, 4.7f, 1.1f, 4.9f);
             }
             if (!wearsDress && role != Role.GUARD && role != Role.RANGER) {
-                cube(
-                        leg,
-                        "coat_panel",
+                leg.clothing("coat_panel",
                         mage ? 64 : 96,
                         0,
                         -2.12f,
@@ -491,13 +518,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                                         : mage ? 9.2f : role == Role.PEASANT ? 2.4f : 5.5f,
                         5.2f);
                 if (mage) {
-                    cube(leg, "robe_hem", 96, 0, -2.5f, 7.5f, -2.85f, 5, 2.6f, 5.7f);
+                    leg.clothing("robe_hem", 96, 0, -2.5f, 7.5f, -2.85f, 5, 2.6f, 5.7f);
                 }
             }
             if (apron) {
-                cube(
-                        leg,
-                        "apron_skirt",
+                leg.clothing("apron_skirt",
                         role == Role.TAILOR ? 64 : 64,
                         (role == Role.TAILOR || role == Role.BUTCHER) ? 96 : 32,
                         -2.1f,
@@ -646,8 +671,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             cube(head, "straw_crown", 64, 96, -4, -11, -4, 8, 2.5f, 8);
         }
         if (role == Role.FISHERMAN) {
-            for (var leg : new PartDefinition[] {rl, ll}) {
-                cube(leg, "waders", 64, 32, -2.2f, 3, -2.4f, 4.4f, 8.5f, 4.8f);
+            for (var leg : new LimbDefinition[] {rl, ll}) {
+                leg.clothing("waders", 64, 32, -2.2f, 3, -2.4f, 4.4f, 8.5f, 4.8f);
             }
             if (!coveredHead) {
                 cube(head, "fishing_cap", 64, 0, -4.4f, -8.7f, -4.4f, 8.8f, 1.8f, 8.8f);
@@ -709,10 +734,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                     5.8f);
             cube(body, "wool_collar", 64, 96, -5, -1.3f, -3.3f, 10, 2.3f, 6.6f);
             cube(body, "winter_cape", 96, 0, -4.7f, .5f, 3.15f, 9.4f, 13, .9f);
-            for (var limb : new PartDefinition[] {right, left}) {
+            for (var limb : new LimbDefinition[] {right, left}) {
                 float x = limb == right ? 1 - arm : -1;
-                cube(limb, "winter_sleeve", 64, 0, x - .4f, -2.3f, -2.4f, arm + .8f, 10.6f, 4.8f);
-                cube(limb, "wool_cuff", 64, 96, x - .6f, 6.5f, -2.6f, arm + 1.2f, 1.6f, 5.2f);
+                limb.clothing("winter_sleeve", 64, 0, x - .4f, -2.3f, -2.4f, arm + .8f, 10.6f, 4.8f);
+                limb.clothing("wool_cuff", 64, 96, x - .6f, 6.5f, -2.6f, arm + 1.2f, 1.6f, 5.2f);
             }
             if (!helmeted) {
                 cube(head, "winter_hood_crown", 64, 0, -4.5f, -9, -4.4f, 9, 1.7f, 8.8f);

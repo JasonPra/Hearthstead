@@ -1,5 +1,6 @@
 package org.Azkerashh.hearthstead.entity;
 
+import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -38,13 +39,17 @@ public final class HearthsteadVillagers {
     public static void register(IEventBus bus) {
         TYPES.register(bus);
         bus.addListener(HearthsteadVillagers::registerAttributes);
+        VillagerEpicFightPatch.register(bus);
+    }
+
+    static List<DeferredHolder<EntityType<?>, EntityType<HearthsteadVillager>>> types() {
+        return List.of(MALE, FEMALE, BOY, GIRL);
     }
 
     private static void registerAttributes(EntityAttributeCreationEvent event) {
         var attributes = HearthsteadVillager.createMobAttributes().build();
-        event.put(MALE.get(), attributes);
-        event.put(FEMALE.get(), attributes);
-        event.put(BOY.get(), attributes);
-        event.put(GIRL.get(), attributes);
+        for (var type : types()) {
+            event.put(type.get(), attributes);
+        }
     }
 }

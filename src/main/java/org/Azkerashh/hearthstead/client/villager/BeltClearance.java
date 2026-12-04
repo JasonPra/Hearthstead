@@ -49,7 +49,11 @@ final class BeltClearance {
     }
 
     private static boolean handIntersects(Box belt, ModelPart arm, float centerX, float width) {
-        var hand = Box.posed(arm, centerX, 8.15F, 0, width / 2, 1.85F, 2);
+        var pose = new PoseStack();
+        arm.translateAndRotate(pose);
+        var forearm = arm.getChild("lower");
+        forearm.translateAndRotate(pose);
+        var hand = Box.posed(pose, centerX, 8.15F - forearm.y, 0, width / 2, 1.85F, 2);
         return Intersectionf.testObOb(belt.center, belt.xAxis, belt.yAxis, belt.zAxis, belt.halfSize,
                 hand.center, hand.xAxis, hand.yAxis, hand.zAxis, hand.halfSize);
     }
@@ -58,6 +62,10 @@ final class BeltClearance {
         private static Box posed(ModelPart part, float x, float y, float z, float halfX, float halfY, float halfZ) {
             var stack = new PoseStack();
             part.translateAndRotate(stack);
+            return posed(stack, x, y, z, halfX, halfY, halfZ);
+        }
+
+        private static Box posed(PoseStack stack, float x, float y, float z, float halfX, float halfY, float halfZ) {
             var transform = stack.last().pose();
             var center = transform.transformPosition(new Vector3f(x / 16, y / 16, z / 16)).mul(16);
             var xAxis = transform.transformDirection(new Vector3f(1, 0, 0));

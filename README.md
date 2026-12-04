@@ -52,7 +52,7 @@ toggle floating labels. They show each villager's appearance and inherited
 traits. The two children in a newly created debug world share the two adults
 as parents. Grandparent IDs appear when the family tree has those records.
 
-Run the genetics and workstation regression tests with `./gradlew runGameTestServer`.
+Run the genetics, Epic Fight, and workstation regression tests with `./gradlew runGameTestServer`.
 
 Removal marker `HEARTHSTEAD_REGRESSION_DEBUG` links to this list. Remove the
 Java `debug/` package, `data/hearthstead/structure/debug_genetics.nbt`,
