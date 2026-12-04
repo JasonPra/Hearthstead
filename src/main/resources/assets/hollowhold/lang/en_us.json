@@ -1,4 +1,8 @@
 {
   "block.hollowhold.gravel_path": "Gravel Path",
-  "itemGroup.hollowhold": "Hollowhold"
+  "itemGroup.hollowhold": "Hollowhold",
+  "entity.hollowhold.male_villager": "Male Villager",
+  "item.hollowhold.male_villager_spawn_egg": "Male Villager Spawn Egg",
+  "entity.hollowhold.female_villager": "Female Villager",
+  "item.hollowhold.female_villager_spawn_egg": "Female Villager Spawn Egg"
 }

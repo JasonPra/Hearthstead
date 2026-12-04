@@ -85,15 +85,10 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies."${mod_id}"]]
-modId = "bettercombat"
-type = "optional"
-ordering = "NONE"
-side = "BOTH"
-
-[[dependencies."${mod_id}"]]
 modId = "epicfight"
-type = "optional"
-ordering = "NONE"
+type = "required"
+versionRange = "[21.17.3.1,)"
+ordering = "AFTER"
 side = "BOTH"
 
 # Features are specific properties of the game environment, that you may want to declare you require. This example declares
