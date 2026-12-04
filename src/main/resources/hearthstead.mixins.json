@@ -1,7 +1,7 @@
 {
   "required": true,
   "minVersion": "0.8",
-  "package": "org.azkerashh.hearthstead.mixin",
+  "package": "org.Azkerashh.hearthstead.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
   ],

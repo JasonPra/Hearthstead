@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.client.villager;
+package org.Azkerashh.hearthstead.client.villager;
 
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
@@ -7,9 +7,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import org.azkerashh.hearthstead.Hearthstead;
-import org.azkerashh.hearthstead.entity.HearthsteadVillager;
-import org.azkerashh.hearthstead.entity.HearthsteadVillagers;
+import org.Azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillager;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
 
 @EventBusSubscriber(modid = Hearthstead.MODID, value = Dist.CLIENT)
 public final class VillagerRenderer extends HumanoidMobRenderer<HearthsteadVillager, VillagerModel<HearthsteadVillager>> {

@@ -1,5 +1,5 @@
 // HEARTHSTEAD_REGRESSION_DEBUG — removal map in README.md under Regression debug world.
-package org.azkerashh.hearthstead.debug;
+package org.Azkerashh.hearthstead.debug;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -16,9 +16,9 @@ import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import org.azkerashh.hearthstead.Hearthstead;
-import org.azkerashh.hearthstead.entity.HearthsteadVillager;
-import org.azkerashh.hearthstead.entity.HearthsteadVillagers;
+import org.Azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillager;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
 
 /** Builds the inspection fixtures once, when the dedicated debug preset creates world spawn. */
 @EventBusSubscriber(modid = Hearthstead.MODID)

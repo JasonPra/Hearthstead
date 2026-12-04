@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.block;
+package org.Azkerashh.hearthstead.block;
 
 import java.util.List;
 import java.util.Set;
@@ -17,7 +17,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import org.azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.Hearthstead;
 
 public final class VillageWorkstations {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Hearthstead.MODID);

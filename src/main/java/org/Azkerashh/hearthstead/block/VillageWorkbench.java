@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.block;
+package org.Azkerashh.hearthstead.block;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;

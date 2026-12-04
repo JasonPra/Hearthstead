@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.entity;
+package org.Azkerashh.hearthstead.entity;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;

@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead;
+package org.Azkerashh.hearthstead;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -11,9 +11,9 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import org.azkerashh.hearthstead.block.GravelPathBlock;
-import org.azkerashh.hearthstead.block.VillageWorkstations;
-import org.azkerashh.hearthstead.entity.HearthsteadVillagers;
+import org.Azkerashh.hearthstead.block.GravelPathBlock;
+import org.Azkerashh.hearthstead.block.VillageWorkstations;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 

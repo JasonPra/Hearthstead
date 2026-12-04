@@ -1,5 +1,5 @@
 // HEARTHSTEAD_REGRESSION_DEBUG — removal map in README.md under Regression debug world.
-package org.azkerashh.hearthstead.debug;
+package org.Azkerashh.hearthstead.debug;
 
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
@@ -22,8 +22,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.azkerashh.hearthstead.Hearthstead;
-import org.azkerashh.hearthstead.block.VillageWorkstations;
+import org.Azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.block.VillageWorkstations;
 
 @GameTestHolder(Hearthstead.MODID)
 @PrefixGameTestTemplate(false)

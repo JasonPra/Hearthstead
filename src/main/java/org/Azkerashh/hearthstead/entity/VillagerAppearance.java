@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.entity;
+package org.Azkerashh.hearthstead.entity;
 
 /** Cosmetic variation is persisted independently of profession, grade and combat statistics. */
 public record VillagerAppearance(boolean female, int skin, int eyes, int hair) {

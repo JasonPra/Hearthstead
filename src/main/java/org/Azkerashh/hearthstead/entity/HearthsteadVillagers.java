@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.entity;
+package org.Azkerashh.hearthstead.entity;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
@@ -7,7 +7,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import org.azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.Hearthstead;
 
 public final class HearthsteadVillagers {
     private static final DeferredRegister<EntityType<?>> TYPES =

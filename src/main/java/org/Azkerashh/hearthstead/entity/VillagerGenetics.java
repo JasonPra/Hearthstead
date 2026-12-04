@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.entity;
+package org.Azkerashh.hearthstead.entity;
 
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;

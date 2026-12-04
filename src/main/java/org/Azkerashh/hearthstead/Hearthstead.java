@@ -1,8 +1,8 @@
-package org.azkerashh.hearthstead;
+package org.Azkerashh.hearthstead;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import org.azkerashh.hearthstead.entity.HearthsteadVillagers;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
 
 @Mod(Hearthstead.MODID)
 public final class Hearthstead {

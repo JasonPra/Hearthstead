@@ -1,4 +1,4 @@
-package org.azkerashh.hearthstead.client.villager;
+package org.Azkerashh.hearthstead.client.villager;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.*;

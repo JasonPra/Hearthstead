@@ -1,5 +1,5 @@
 // HEARTHSTEAD_REGRESSION_DEBUG — removal map in README.md under Regression debug world.
-package org.azkerashh.hearthstead.debug;
+package org.Azkerashh.hearthstead.debug;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -15,10 +15,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import org.azkerashh.hearthstead.Hearthstead;
-import org.azkerashh.hearthstead.entity.HearthsteadVillager;
-import org.azkerashh.hearthstead.entity.VillagerFamilyTree;
-import org.azkerashh.hearthstead.entity.VillagerGenetics;
+import org.Azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillager;
+import org.Azkerashh.hearthstead.entity.VillagerFamilyTree;
+import org.Azkerashh.hearthstead.entity.VillagerGenetics;
 
 @EventBusSubscriber(modid = Hearthstead.MODID)
 public final class VillagerTraitDisplayCommand {

@@ -1,6 +1,6 @@
-package org.azkerashh.hearthstead.client.villager;
+package org.Azkerashh.hearthstead.client.villager;
 
-import org.azkerashh.hearthstead.entity.VillagerAppearance;
+import org.Azkerashh.hearthstead.entity.VillagerAppearance;
 
 /** Cosmetic palettes keep hair visibly separate from the selected complexion. */
 public final class VillagerPalette {

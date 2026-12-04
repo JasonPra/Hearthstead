@@ -1,5 +1,5 @@
 // HEARTHSTEAD_REGRESSION_DEBUG — world guard in RegressionDebugWorld, removal map in README.md.
-package org.azkerashh.hearthstead.debug;
+package org.Azkerashh.hearthstead.debug;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,7 +37,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-import org.azkerashh.hearthstead.Hearthstead;
+import org.Azkerashh.hearthstead.Hearthstead;
 
 @EventBusSubscriber(modid = Hearthstead.MODID)
 public final class VillageDesignPlots {
