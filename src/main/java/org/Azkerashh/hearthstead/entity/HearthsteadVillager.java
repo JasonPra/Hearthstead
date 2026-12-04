@@ -36,6 +36,7 @@ public final class HearthsteadVillager extends PathfinderMob {
 
     private Vec3 beforeDamageMovement;
     private float incomingDamage;
+    private long corpseExpiresAt = -1;
     private final boolean female;
     private final boolean child;
     private VillagerGenetics genetics;
@@ -74,6 +75,7 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     public void die(DamageSource source) {
         if (!dead && level() instanceof ServerLevel server) {
+            corpseExpiresAt = server.getGameTime() + CORPSE_TICKS;
             var momentum = asVector(beforeDamageMovement == null ? getDeltaMovement() : beforeDamageMovement);
             var impulse = asVector(lethalImpulse(source));
             entityData.set(DEATH_MOMENTUM, momentum);
@@ -89,8 +91,14 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     protected void tickDeath() {
         ++deathTime;
-        if (deathTime >= CORPSE_TICKS && !level().isClientSide && !isRemoved()) {
-            level().broadcastEntityEvent(this, (byte) 60);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level() instanceof ServerLevel server && corpseExpiresAt >= 0
+                && isDeadOrDying() && !isRemoved() && server.getGameTime() >= corpseExpiresAt) {
+            server.broadcastEntityEvent(this, (byte) 60);
             remove(RemovalReason.KILLED);
         }
     }
@@ -185,6 +193,9 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        if (corpseExpiresAt >= 0 && isDeadOrDying()) {
+            tag.putLong("CorpseExpiresAt", corpseExpiresAt);
+        }
         if (genetics != null && entityData.get(APPEARANCE) >= 0) {
             tag.put("Genetics", genetics.save());
             tag.putInt("Appearance", entityData.get(APPEARANCE));
@@ -195,6 +206,10 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (isDeadOrDying()) {
+            corpseExpiresAt = tag.contains("CorpseExpiresAt", Tag.TAG_LONG)
+                    ? tag.getLong("CorpseExpiresAt") : level().getGameTime() + CORPSE_TICKS;
+        }
         if (tag.contains("Genetics", Tag.TAG_COMPOUND)) {
             genetics = VillagerGenetics.load(tag.getCompound("Genetics"));
             entityData.set(REGION, VillagerRegion.fromName(tag.getString("HomeRegion")).ordinal());

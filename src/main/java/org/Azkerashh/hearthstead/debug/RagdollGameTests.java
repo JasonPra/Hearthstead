@@ -38,10 +38,12 @@ public final class RagdollGameTests {
     public static void corpseStaysForThirtySeconds(GameTestHelper test) {
         var villager = test.spawn(HearthsteadVillagers.FEMALE.get(), 2, 2, 2);
         villager.hurt(test.getLevel().damageSources().generic(), 100);
+        long deathTime = test.getLevel().getGameTime();
         test.runAtTickTime(598, () -> test.assertTrue(villager.isDeadOrDying() && !villager.isRemoved(),
                 "The corpse should remain just before the thirty-second deadline"));
         test.runAtTickTime(601, () -> {
-            test.assertTrue(villager.isRemoved(), "The corpse should despawn after thirty seconds");
+            test.assertTrue(villager.isRemoved(), "The corpse should despawn after thirty seconds (world ticks: "
+                    + (test.getLevel().getGameTime() - deathTime) + ", entity death ticks: " + villager.deathTime + ")");
             test.succeed();
         });
     }
