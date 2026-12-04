@@ -159,6 +159,7 @@ public final class VillageDesignPlots {
         var signs = new ArrayList<>(scanVillageCompatibility(level, floor, pitch));
         var outlines = new LinkedHashMap<Long, List<BlockPos>>();
         var startedColumns = new boolean[STYLES.size()];
+        int townHallRow;
         if (grouped) {
             // Reserve one band per building type. Every column starts that type on the same row.
             var families = templates.keySet().stream().collect(Collectors.groupingBy(
@@ -183,6 +184,7 @@ public final class VillageDesignPlots {
                         List.of("Building Family", name, "Yellow Outline")));
                 firstRow += familyDepth;
             }
+            townHallRow = firstRow;
         } else {
             // Keep coordinates from earlier gallery saves so existing builds stay put.
             var rows = new int[STYLES.size()];
@@ -191,7 +193,27 @@ public final class VillageDesignPlots {
                 plots.add(makePlot(id, template, column, rows[column]++, floor,
                         firstCenterZ, pitch, startedColumns));
             });
+            townHallRow = Arrays.stream(rows).max().orElseThrow();
         }
+
+        // Append design copies so their placement and saved progress are independent of the library plots.
+        for (int column = 0; column < STYLES.size(); column++) {
+            String style = STYLES.get(column);
+            var libraryId = ResourceLocation.withDefaultNamespace("village/" + style + "/houses/" + style + "_library_1");
+            var library = templates.get(libraryId);
+            if (library == null) {
+                continue;
+            }
+            var plotId = ResourceLocation.fromNamespaceAndPath(Hearthstead.MODID,
+                    "design/" + style + "/" + style + "_town_hall_starter");
+            plots.add(makePlot(plotId, library, column, townHallRow, floor, firstCenterZ, pitch, startedColumns));
+        }
+        int starterNorth = firstCenterZ + townHallRow * pitch - outer / 2 - 2;
+        addFamilyOutline(outlines, floor, FIRST_COLUMN_CENTER - outer / 2 - 2,
+                FIRST_COLUMN_CENTER + (STYLES.size() - 1) * pitch + outer / 2 + 1,
+                starterNorth, starterNorth + outer + 3);
+        signs.add(new GallerySign(new BlockPos(FIRST_COLUMN_CENTER, floor + 1, starterNorth),
+                List.of("Town Hall", "Starter Plots", "Library Copies")));
         return new Layout(List.copyOf(plots), small, large, outer, List.copyOf(signs), outlines);
     }
 

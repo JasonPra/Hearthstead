@@ -44,6 +44,9 @@ exact biome IDs eligible for that set in regular world generation, grouped by
 the biome's source. Read wrapped ID lines together. The flat regression preset
 places the preview buildings independently of those biome rules.
 
+The **Town Hall Starter Plots** are at the south end of the gallery. Each
+column has an editable copy of that village style's first library template.
+
 Use `/villagertraits` near the cages in **Hearthstead Regression Debug** to
 toggle floating labels. They show each villager's appearance and inherited
 traits. The two children in a newly created debug world share the two adults
