@@ -29,8 +29,17 @@ adult female at X=9, and girl at X=13.
 The fixture uses a bedrock floor and barrier enclosures. Each cage holds one villager with two blocks of
 headroom. In Creative mode, hold a barrier to see the enclosure blocks.
 
+New debug worlds start in Creative. Fly south from the cages to the design area.
+The first row is centered at Z=41 and rows continue south every 42 blocks.
+The five building columns run west to east at X=7, 49, 91, 133, and 175 for
+plains, desert, savanna, snowy, and taiga. They include the distinct vanilla
+abandoned building templates for each style. The fifteen blank plots are west
+of the plains column in five columns of three. Yellow, blue, and white outlines
+mark the 5-, 17-, and 34-block squares. Plots populate as their chunks load and
+are recorded after placement so they can be edited without being rebuilt.
+
 Removal marker `HOLLOWHOLD_REGRESSION_DEBUG` links to this list. Remove the
-`debug/RegressionDebugWorld.java` class, `data/hollowhold_debug/`,
+`debug/RegressionDebugWorld.java` and `debug/VillageDesignPlots.java` classes, `data/hollowhold_debug/`,
 `assets/hollowhold_debug/`, and the `hollowhold_debug:regression` entry in
 `data/minecraft/tags/worldgen/world_preset/normal.json`. The debug class
 subscribes to world creation directly. Existing debug saves depend on the

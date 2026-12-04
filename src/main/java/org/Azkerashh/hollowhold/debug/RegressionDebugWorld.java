@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
@@ -31,10 +32,7 @@ public final class RegressionDebugWorld {
 
     @SubscribeEvent
     public static void createSpawn(LevelEvent.CreateSpawnPosition event) {
-        if (!(event.getLevel() instanceof ServerLevel level)
-                || !level.dimension().equals(Level.OVERWORLD)
-                || !(level.getChunkSource().getGenerator() instanceof FlatLevelSource flat)
-                || !flat.settings().getBiome().is(DEBUG_BIOME)) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !isDebugWorld(level)) {
             return;
         }
 
@@ -44,8 +42,16 @@ public final class RegressionDebugWorld {
         placeVillagerCage(level, new BlockPos(1, floorY, 5), HollowholdVillagers.BOY.get());
         placeVillagerCage(level, new BlockPos(13, floorY, 5), HollowholdVillagers.GIRL.get());
         level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0, level.getServer());
+        event.getSettings().setGameType(GameType.CREATIVE);
         event.getSettings().setSpawn(new BlockPos(7, floorY + 1, -2), 0.0F);
         event.setCanceled(true);
+    }
+
+    // HOLLOWHOLD_REGRESSION_DEBUG — VillageDesignPlots uses the same world guard.
+    static boolean isDebugWorld(ServerLevel level) {
+        return level.dimension().equals(Level.OVERWORLD)
+                && level.getChunkSource().getGenerator() instanceof FlatLevelSource flat
+                && flat.settings().getBiome().is(DEBUG_BIOME);
     }
 
     private static void placeVillagerCage(ServerLevel level, BlockPos floor, EntityType<HollowholdVillager> type) {
