@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "hearthstead:block/jail_evidence_chest",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "hearthstead:block/jail_evidence_chest",
+      "y": 270
+    },
+    "facing=south": {
+      "model": "hearthstead:block/jail_evidence_chest",
+      "y": 0
+    },
+    "facing=west": {
+      "model": "hearthstead:block/jail_evidence_chest",
+      "y": 90
+    }
+  }
+}

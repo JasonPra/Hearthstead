@@ -49,12 +49,12 @@ toggle floating labels. They show each villager's appearance and inherited
 traits. The two children in a newly created debug world share the two adults
 as parents. Grandparent IDs appear when the family tree has those records.
 
-Run the genetics regression tests with `./gradlew runGameTestServer`.
+Run the genetics and workstation regression tests with `./gradlew runGameTestServer`.
 
-Removal marker `HOLLOWHOLD_REGRESSION_DEBUG` links to this list. Remove the
-Java `debug/` package, `data/hollowhold/structure/debug_genetics.nbt`,
-`data/hollowhold_debug/`,
-`assets/hollowhold_debug/`, and the `hollowhold_debug:regression` entry in
+Removal marker `HEARTHSTEAD_REGRESSION_DEBUG` links to this list. Remove the
+Java `debug/` package, `data/hearthstead/structure/debug_genetics.nbt`,
+`data/hearthstead_debug/`,
+`assets/hearthstead_debug/`, and the `hearthstead_debug:regression` entry in
 `data/minecraft/tags/worldgen/world_preset/normal.json`. The debug class
 subscribes to world creation directly. Existing debug saves depend on the
 temporary biome, so use a disposable save.
