@@ -120,8 +120,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             leftArm.z += shoulderZ;
             rightArm.z -= shoulderZ;
         }
-        // Rotate around the attached shoulder so only the hand moves away from the waist.
-        float armRoll = (fittedShoulders ? .062F * idle : 0F) + .035F * inhale;
+        // Keep the resting angle small; the inhale adds a little more wrist clearance.
+        float armRoll = (fittedShoulders ? .038F * idle : 0F) + .035F * inhale;
         if (leftArmPose == ArmPose.EMPTY) {
             leftArm.y -= .20F * inhale;
             leftArm.zRot -= armRoll;
