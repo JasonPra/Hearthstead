@@ -5,10 +5,12 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -85,6 +87,22 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
             float netHeadYaw, float headPitch) {
         super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+        float idle = Mth.clamp(1F - limbSwingAmount * 6F, 0F, 1F);
+        if (riding || swimAmount > 0 || entity.getFallFlyingTicks() > 4 || attackTime > 0 || entity.isUsingItem()) {
+            idle = 0F;
+        }
+        // Remove only the inherited idle bob. The normal locomotion and action poses remain intact.
+        if (rightArmPose == ArmPose.EMPTY) {
+            AnimationUtils.bobModelPart(rightArm, ageInTicks, -idle);
+        }
+        if (leftArmPose == ArmPose.EMPTY) {
+            AnimationUtils.bobModelPart(leftArm, ageInTicks, idle);
+        }
+        // A deterministic phase offset keeps villagers from inhaling in unison.
+        float phase = (entity.getId() & 31) * .41F;
+        float inhale = (.5F - .5F * Mth.cos(ageInTicks * .083F + phase)) * idle;
+        body.xScale = 1F + .009F * inhale;
+        body.zScale = 1F + .024F * inhale;
         if (!hasSkirt) {
             return;
         }
@@ -96,8 +114,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         var intoSkirtSpace = new Matrix4f(bodyPose.last().pose()).invert();
         float legBottom = childSkirt ? 11.2F : 12.35F;
         float legWidth = childSkirt ? 2.05F : 2.5F;
-        float armTop = childSkirt ? -1.45F : -2.6F;
-        float armBottom = childSkirt ? 9.3F : 10.3F;
+        float cuffBottom = childSkirt ? 8.35F : 6.45F;
+        float handBottom = childSkirt ? 9.15F : 10.15F;
         activeSkirt.update(ageInTicks, new SkirtCloth.Collider[] {
                 new SkirtCloth.Collider(new Matrix4f(),
                         new Vector3f(-3.53F, childSkirt ? 2 : DRESS_TOP, -2.03F),
@@ -106,10 +124,15 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                         legWidth, legBottom, 2.55F, true),
                 skirtCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
                         legWidth, legBottom, 2.55F, true),
-                skirtCollider(leftArm, intoSkirtSpace, -1.75F, armTop, -2.8F,
-                        2.75F, armBottom, 2.8F, false),
-                skirtCollider(rightArm, intoSkirtSpace, -2.75F, armTop, -2.8F,
-                        1.75F, armBottom, 2.8F, false)
+                // Split the posed sleeve and hand bounds so a hand cannot make a sleeve-sized dent.
+                skirtCollider(leftArm, intoSkirtSpace, -1.55F, -2.4F, -2.65F,
+                        2.55F, cuffBottom, 2.65F, false),
+                skirtCollider(rightArm, intoSkirtSpace, -2.55F, -2.4F, -2.65F,
+                        1.55F, cuffBottom, 2.65F, false),
+                skirtCollider(leftArm, intoSkirtSpace, -1.15F, cuffBottom - .2F, -2.15F,
+                        2.15F, handBottom, 2.15F, false),
+                skirtCollider(rightArm, intoSkirtSpace, -2.15F, cuffBottom - .2F, -2.15F,
+                        1.15F, handBottom, 2.15F, false)
         });
     }
 
