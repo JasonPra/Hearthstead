@@ -184,7 +184,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             cube(head, "hair_back", 64, 64, -4.15f, -6.6f, 2.9f, 8.3f, 5.3f, 1.4f);
             if (female) {
                 cube(head, "tied_hair", 64, 64, -2, -5.5f, 3.9f, 4, 3.5f, 2);
-                cube(head, "side_lock", 64, 64, 3.3f, -5, 2.6f, 1, 5, 1.4f);
+                // Offset the lower and rear faces from the head so the lock can overlap it.
+                cube(head, "side_lock", 64, 64, 3.3f, -5, 2.6f, 1, 4.85f, 1.9f);
             }
         }
         boolean mage = role == Role.MAGE || role == Role.CLERIC,
@@ -393,11 +394,13 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         if (role == Role.PEASANT) {
             cube(body, "patched_vest", 96, 0, -width / 2 - .1f, .5f, -2.65f, width + .2f, 7, 5.3f);
             if (!coveredHead) {
-                cube(head, "coif_crown", 64, 96, -3.7f, -8.7f, -3.7f, 7.4f, .7f, 7.4f);
-                cube(head, "coif_back", 64, 96, -4.15f, -8, -.2f, 8.3f, 3.5f, 4.4f);
-                cube(head, "coif_left", 64, 96, -4.25f, -7.8f, -3.4f, .55f, 3.6f, 3.4f);
-                cube(head, "coif_right", 64, 96, 3.7f, -7.8f, -3.4f, .55f, 3.6f, 3.4f);
-                cube(head, "coif_band", 96, 96, -4.1f, -7.7f, -4.25f, 8.2f, .6f, .5f);
+                // The crown covers the hairline. Short side panels leave the ears and lower hair visible.
+                cube(head, "coif_crown", 64, 96, -4.36f, -8.82f, -4.32f, 8.72f, 1.7f, 8.74f);
+                cube(head, "coif_back", 64, 96, -4.28f, -7.34f, 3.05f, 8.56f, 2.56f, 1.63f);
+                cube(head, "coif_left", 64, 96, -4.49f, -7.28f, -2.9f, .86f, 2.16f, 6.68f);
+                cube(head, "coif_right", 64, 96, 3.63f, -7.28f, -2.9f, .86f, 2.16f, 6.68f);
+                // A turned front edge gives the cloth cap a visible hem above the eyebrows.
+                cube(head, "coif_band", 64, 96, -4.18f, -7.54f, -4.49f, 8.36f, .72f, .61f);
             }
         }
         if (role == Role.FARMER && !coveredHead) {
