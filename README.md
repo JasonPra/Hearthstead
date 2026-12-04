@@ -1,6 +1,6 @@
-# Hollowhold
+# Hearthstead
 
-A NeoForge mod for Minecraft Java Edition 1.21.1 where players build dungeon worlds, defend their territory in the Chaos Seed, and raid each other’s creations for loot.
+A village overhaul in development for Minecraft Java Edition 1.21.1 and NeoForge.
 
 ## Development
 
@@ -14,7 +14,7 @@ On Windows, use `gradlew.bat` for terminal commands. The build writes the mod JA
 
 ## Mod dependencies
 
-Hollowhold requires Terralith and Biomes O’ Plenty on both client and server.
+Hearthstead requires Terralith and Biomes O’ Plenty on both client and server.
 Install Lithostitched for Terralith, and TerraBlender and GlitchCore for
 Biomes O’ Plenty. Gradle supplies all five automatically for development runs.
 
