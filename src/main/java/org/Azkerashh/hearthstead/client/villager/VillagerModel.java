@@ -133,6 +133,10 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             rightArm.y -= .20F * inhale;
             rightArm.zRot += armRoll;
         }
+        if (cuffs != null && !riding && swimAmount <= 0 && attackTime <= 0 && !entity.isUsingItem()) {
+            BeltClearance.apply(body, leftArm, rightArm, fittedShoulders,
+                    leftArmPose == ArmPose.EMPTY, rightArmPose == ArmPose.EMPTY);
+        }
         if (!hasSkirt) {
             return;
         }
