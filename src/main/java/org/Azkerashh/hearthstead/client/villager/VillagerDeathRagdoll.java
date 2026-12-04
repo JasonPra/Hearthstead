@@ -1,7 +1,11 @@
 package org.Azkerashh.hearthstead.client.villager;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -103,6 +107,66 @@ final class VillagerDeathRagdoll {
         limbs[1].apply(model.rightArm, frame, rotation, partialTick);
         limbs[2].apply(model.leftLeg, frame, rotation, partialTick);
         limbs[3].apply(model.rightLeg, frame, rotation, partialTick);
+
+        // The collision particles describe the skeleton. Check the overhanging
+        // corners of the posed cubes as well before drawing near the ground.
+        var ground = new GroundContact(entity, frame);
+        ground.check(model.head, headScale);
+        for (var part : new ModelPart[] {model.body, model.leftArm, model.rightArm, model.leftLeg, model.rightLeg}) {
+            ground.check(part, 1);
+        }
+        float lift = (float) (ground.lift / frame.unit());
+        model.head.y -= lift / (float) headScale;
+        model.body.y -= lift;
+        model.leftArm.y -= lift;
+        model.rightArm.y -= lift;
+        model.leftLeg.y -= lift;
+        model.rightLeg.y -= lift;
+    }
+
+    private static final class GroundContact {
+        private final LivingEntity entity;
+        private final Frame frame;
+        private final Map<BlockPos, List<AABB>> shapes = new HashMap<>();
+        private final Vector3f corner = new Vector3f();
+        private double lift;
+
+        GroundContact(LivingEntity entity, Frame frame) {
+            this.entity = entity;
+            this.frame = frame;
+        }
+
+        void check(ModelPart part, double headScale) {
+            part.visit(new PoseStack(), (pose, path, index, cube) -> {
+                for (int edge = 0; edge < 8; edge++) {
+                    float x = (edge & 1) == 0 ? cube.minX : cube.maxX;
+                    float y = (edge & 2) == 0 ? cube.minY : cube.maxY;
+                    float z = (edge & 4) == 0 ? cube.minZ : cube.maxZ;
+                    pose.pose().transformPosition(corner.set(x / 16, y / 16, z / 16));
+                    checkCorner(frame.world(vector(corner).scale(16 * headScale)));
+                }
+            });
+        }
+
+        private void checkCorner(Vec3 point) {
+            var block = BlockPos.containing(point);
+            for (var shape : shapes.computeIfAbsent(block, this::collisionBoxes)) {
+                if (point.x < shape.minX || point.x > shape.maxX || point.z < shape.minZ || point.z > shape.maxZ
+                        || point.y < shape.minY || point.y >= shape.maxY) {
+                    continue;
+                }
+                double penetration = shape.maxY - point.y;
+                if (penetration <= .58 * frame.scale) {
+                    lift = Math.max(lift, penetration + .005);
+                }
+            }
+        }
+
+        private List<AABB> collisionBoxes(BlockPos pos) {
+            var level = entity.level();
+            return level.getBlockState(pos).getCollisionShape(level, pos).toAabbs().stream()
+                    .map(shape -> shape.move(pos)).toList();
+        }
     }
 
     static Vec3 renderOrigin(LivingEntity entity, float partialTick) {
@@ -146,14 +210,17 @@ final class VillagerDeathRagdoll {
     }
 
     private record Frame(Vec3 origin, float yaw, boolean child, float scale) {
+        double unit() {
+            return scale * (child ? .5 / 16 : 1.0 / 16);
+        }
+
         Vec3 world(Vec3 point) {
-            double unit = scale * (child ? .5 / 16 : 1.0 / 16);
-            return origin.add(new Vec3(point.x * unit, -point.y * unit, -point.z * unit)
+            return origin.add(point.multiply(unit(), -unit(), -unit())
                     .yRot(-yaw * Mth.DEG_TO_RAD)).add(0, scale * (child ? .751 : 1.501), 0);
         }
 
         Vec3 model(Vec3 point) {
-            double unit = (child ? 32 : 16) / (double) scale;
+            double unit = 1 / unit();
             Vec3 local = point.subtract(origin).subtract(0, scale * (child ? .751 : 1.501), 0)
                     .yRot(yaw * Mth.DEG_TO_RAD);
             return local.multiply(unit, -unit, -unit);
