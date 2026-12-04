@@ -1,25 +1,41 @@
 package org.Azkerashh.hearthstead.entity;
 
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 
 /** Base villager for the NPC overhaul. All appearances share the same behavior. */
 public final class HearthsteadVillager extends PathfinderMob {
+    private static final int CORPSE_TICKS = 30 * 20;
     private static final EntityDataAccessor<Integer> APPEARANCE =
             SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> REGION =
             SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.INT);
 
+    private static final EntityDataAccessor<Vector3f> DEATH_MOMENTUM =
+            SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Vector3f> DEATH_IMPULSE =
+            SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.VECTOR3);
+
+    private Vec3 beforeDamageMovement;
+    private float incomingDamage;
     private final boolean female;
     private final boolean child;
     private VillagerGenetics genetics;
@@ -37,6 +53,94 @@ public final class HearthsteadVillager extends PathfinderMob {
         super.defineSynchedData(builder);
         builder.define(APPEARANCE, -1);
         builder.define(REGION, VillagerRegion.STANDARD.ordinal());
+        builder.define(DEATH_MOMENTUM, new Vector3f());
+        builder.define(DEATH_IMPULSE, new Vector3f());
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        Vec3 previousMovement = beforeDamageMovement;
+        float previousDamage = incomingDamage;
+        beforeDamageMovement = getDeltaMovement();
+        incomingDamage = amount;
+        try {
+            return super.hurt(source, amount);
+        } finally {
+            beforeDamageMovement = previousMovement;
+            incomingDamage = previousDamage;
+        }
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        if (!dead && level() instanceof ServerLevel server) {
+            var momentum = asVector(beforeDamageMovement == null ? getDeltaMovement() : beforeDamageMovement);
+            var impulse = asVector(lethalImpulse(source));
+            entityData.set(DEATH_MOMENTUM, momentum);
+            entityData.set(DEATH_IMPULSE, impulse);
+            // Deliver the impact before vanilla broadcasts the death to tracking clients.
+            server.getChunkSource().broadcast(this, new ClientboundSetEntityDataPacket(getId(), List.of(
+                    SynchedEntityData.DataValue.create(DEATH_MOMENTUM, momentum),
+                    SynchedEntityData.DataValue.create(DEATH_IMPULSE, impulse))));
+        }
+        super.die(source);
+    }
+
+    @Override
+    protected void tickDeath() {
+        ++deathTime;
+        if (deathTime >= CORPSE_TICKS && !level().isClientSide && !isRemoved()) {
+            level().broadcastEntityEvent(this, (byte) 60);
+            remove(RemovalReason.KILLED);
+        }
+    }
+
+    @Override
+    public boolean isPickable() {
+        return isAlive() && super.isPickable();
+    }
+
+    @Override
+    public boolean isPushable() {
+        return isAlive() && super.isPushable();
+    }
+
+    private Vec3 lethalImpulse(DamageSource source) {
+        Vec3 hitDirection = Vec3.ZERO;
+        if (source.getDirectEntity() instanceof Projectile projectile) {
+            hitDirection = projectile.getDeltaMovement();
+        }
+        if (hitDirection.lengthSqr() < .0001) {
+            Vec3 sourcePosition = source.getSourcePosition();
+            if (sourcePosition != null) {
+                hitDirection = source.is(DamageTypeTags.IS_EXPLOSION)
+                        ? position().add(0, getBbHeight() * .5, 0).subtract(sourcePosition)
+                        : position().subtract(sourcePosition).multiply(1, 0, 1);
+            }
+        }
+        if (hitDirection.lengthSqr() < .0001 && source.getEntity() != null) {
+            hitDirection = position().subtract(source.getEntity().position()).multiply(1, 0, 1);
+        }
+        double strength = source instanceof EpicFightDamageSource epic
+                ? Math.clamp(.16 + epic.calculateImpact() * .12, .16, .58)
+                : Math.clamp(.16 + incomingDamage * .018, .16, .58);
+        return hitDirection.normalize().scale(strength);
+    }
+
+    public Vec3 deathMomentum() {
+        return asVec3(entityData.get(DEATH_MOMENTUM));
+    }
+
+    public Vec3 deathImpulse() {
+        return asVec3(entityData.get(DEATH_IMPULSE));
+    }
+
+    private static Vector3f asVector(Vec3 value) {
+        return new Vector3f((float) value.x, (float) value.y, (float) value.z);
+    }
+
+    private static Vec3 asVec3(Vector3f value) {
+        return new Vec3(value.x, value.y, value.z);
     }
 
     public VillagerAppearance appearance() {
@@ -114,6 +218,16 @@ public final class HearthsteadVillager extends PathfinderMob {
     public float getAgeScale() {
         // The child entity types already declare their smaller collision dimensions.
         return 1.0F;
+    }
+
+    @Override
+    public boolean isControlledByLocalInstance() {
+        if (getControllingPassenger() instanceof Player) {
+            return super.isControlledByLocalInstance();
+        }
+        // Vanilla otherwise ties movement authority to AI. Keep travel physics
+        // server-side while leaving goals and navigation disabled.
+        return !level().isClientSide;
     }
 
     @Override

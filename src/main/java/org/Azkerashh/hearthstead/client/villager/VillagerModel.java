@@ -10,6 +10,7 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.core.Direction;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -67,6 +68,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private final Map<T, DeathPose> deathPoses = new WeakHashMap<>();
     private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
     private SkirtCloth activeSkirt;
+    private boolean restingCorpse;
 
     public VillagerModel(Role role, boolean female) {
         this(role, female, false);
@@ -113,19 +115,28 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                 var snapshot = entity.tickCount - deathPose.snapshotTick <= 3 && deathPose.snapshot != null
                         ? deathPose.snapshot : VillagerDeathRagdoll.Snapshot.capture(this, young);
                 deathPose.ragdoll = new VillagerDeathRagdoll(entity, deathPose.yaw,
-                        VillagerDeathRagdoll.renderOrigin(entity, partialTick), young, snapshot);
+                        VillagerDeathRagdoll.renderOrigin(entity, partialTick), young, snapshot,
+                        snapshot == deathPose.snapshot ? deathPose.previousSnapshot : null);
                 deathPose.snapshot = null;
+                deathPose.previousSnapshot = null;
             }
             deathPose.ragdoll.apply(this, entity, partialTick);
         } else {
             updateLivingPose(entity, limbSwingAmount, ageInTicks);
             if (deathPose.snapshotTick != entity.tickCount || deathPose.ragdoll != null) {
+                deathPose.previousSnapshot = deathPose.snapshotTick == entity.tickCount - 1
+                        ? deathPose.snapshot : null;
                 deathPose.snapshotTick = entity.tickCount;
                 deathPose.snapshot = VillagerDeathRagdoll.Snapshot.capture(this, young);
                 deathPose.ragdoll = null;
             }
         }
-        updateSkirt(entity, ageInTicks);
+        restingCorpse = entity.deathTime > 10;
+        if (deathPose.ragdoll != null && deathPose.ragdoll.clothCanRest(entity.deathTime)) {
+            activeSkirt = skirts.get(entity);
+        } else {
+            updateSkirt(entity, ageInTicks);
+        }
     }
 
     float deathYaw(T entity, float yaw) {
@@ -140,6 +151,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         private int snapshotTick = -1;
         private float yaw;
         private VillagerDeathRagdoll.Snapshot snapshot;
+        private VillagerDeathRagdoll.Snapshot previousSnapshot;
         private VillagerDeathRagdoll ragdoll;
     }
 
@@ -269,6 +281,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
 
     @Override
     public void renderToBuffer(PoseStack pose, VertexConsumer sink, int light, int overlay, int color) {
+        if (restingCorpse) {
+            overlay = OverlayTexture.NO_OVERLAY;
+        }
         super.renderToBuffer(pose, sink, light, overlay, color);
         if ((!hasSkirt && cuffs == null) || !body.visible || body.skipDraw) {
             return;
