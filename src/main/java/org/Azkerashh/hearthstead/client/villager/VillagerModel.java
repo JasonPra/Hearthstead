@@ -57,6 +57,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private static final float DRESS_FRONT = -2.49F;
     private static final float DRESS_DEPTH = 4.6F;
     private static final float BODICE_CONTOUR_DEPTH = 1.12F;
+    private static final float BODICE_CONTOUR_CENTER = 3.15F;
 
     private final boolean hasSkirt;
     private final boolean childSkirt;
@@ -107,11 +108,15 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         body.yScale = 1F + .025F * inhale;
         // Stretch upward from the belt line and roll the relaxed arms out with the inhale.
         body.y -= 10F * (body.yScale - 1F);
+        // Give the adult dress a little room at rest without changing either walking pose.
+        float dressArmClearance = hasSkirt && !childSkirt ? .22F * idle : 0F;
         if (leftArmPose == ArmPose.EMPTY) {
+            leftArm.x += dressArmClearance;
             leftArm.y -= .20F * inhale;
             leftArm.zRot -= .035F * inhale;
         }
         if (rightArmPose == ArmPose.EMPTY) {
+            rightArm.x -= dressArmClearance;
             rightArm.y -= .20F * inhale;
             rightArm.zRot += .035F * inhale;
         }
@@ -187,8 +192,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             for (int col = 0; col < 4; col++) {
                 float u0 = col / 4F;
                 float u1 = (col + 1) / 4F;
-                float v0 = row / 8F;
-                float v1 = (row + 1) / 8F;
+                float v0 = bodiceRow(row);
+                float v1 = bodiceRow(row + 1);
                 bodiceVertex(pose, sink, u1, v0, light, overlay, color);
                 bodiceVertex(pose, sink, u0, v0, light, overlay, color);
                 bodiceVertex(pose, sink, u0, v1, light, overlay, color);
@@ -197,14 +202,20 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         }
     }
 
+    private static float bodiceRow(int row) {
+        // Place a seam-free mesh row at the contour's peak, independent of the tunic length.
+        float peak = (BODICE_CONTOUR_CENTER - DRESS_TOP) / DRESS_HEIGHT;
+        return row <= 3 ? peak * row / 3F : Mth.lerp((row - 3) / 5F, peak, 1F);
+    }
+
     private static void bodiceVertex(PoseStack.Pose pose, VertexConsumer sink, float u, float v,
             int light, int overlay, int color) {
         float height = DRESS_TOP + v * DRESS_HEIGHT;
-        float contour = Math.clamp(1 - Math.abs(height - 3.9F) / 3.15F, 0, 1);
+        float contour = Math.clamp(1 - Math.abs(height - BODICE_CONTOUR_CENTER) / 3.15F, 0, 1);
         float across = 4 * u * (1 - u);
         float depth = DRESS_FRONT - BODICE_CONTOUR_DEPTH * across * contour;
         float dx = -BODICE_CONTOUR_DEPTH * (4 - 8 * u) * contour / DRESS_WIDTH;
-        float dy = contour > 0 ? BODICE_CONTOUR_DEPTH * across * Math.signum(height - 3.9F) / 3.15F : 0;
+        float dy = contour > 0 ? BODICE_CONTOUR_DEPTH * across * Math.signum(height - BODICE_CONTOUR_CENTER) / 3.15F : 0;
         float normal = (float) Math.sqrt(dx * dx + dy * dy + 1);
         sink.addVertex(pose, (u - .5F) * DRESS_WIDTH / 16, height / 16, depth / 16)
                 .setColor(color).setUv((64 + DRESS_DEPTH + u * DRESS_WIDTH) / 128,
