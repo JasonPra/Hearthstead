@@ -105,10 +105,16 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         body.xScale = 1F + .016F * inhale;
         body.zScale = 1F + .056F * inhale;
         body.yScale = 1F + .025F * inhale;
-        // Stretch upward from the belt line. The shoulders lift without swinging the arms.
+        // Stretch upward from the belt line and roll the relaxed arms out with the inhale.
         body.y -= 10F * (body.yScale - 1F);
-        leftArm.y -= .20F * inhale;
-        rightArm.y -= .20F * inhale;
+        if (leftArmPose == ArmPose.EMPTY) {
+            leftArm.y -= .20F * inhale;
+            leftArm.zRot -= .035F * inhale;
+        }
+        if (rightArmPose == ArmPose.EMPTY) {
+            rightArm.y -= .20F * inhale;
+            rightArm.zRot += .035F * inhale;
+        }
         if (!hasSkirt) {
             return;
         }
