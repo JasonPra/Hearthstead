@@ -115,9 +115,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         body.y -= 10F * (body.yScale - 1F);
         boolean fittedShoulders = hasSkirt && !childSkirt;
         if (fittedShoulders) {
-            // HumanoidModel places both arms at ±5. Restore the dress model's ±4.5 pivots.
-            float shoulderX = .5F * Mth.cos(body.yRot);
-            float shoulderZ = .5F * Mth.sin(body.yRot);
+            // Bring the shoulders closer than the vanilla ±5 pivots, but leave room for the sleeves.
+            float shoulderX = .25F * Mth.cos(body.yRot);
+            float shoulderZ = .25F * Mth.sin(body.yRot);
             leftArm.x -= shoulderX;
             rightArm.x += shoulderX;
             leftArm.z += shoulderZ;
