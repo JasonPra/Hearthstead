@@ -284,12 +284,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                                 .contains(role);
         boolean wearsDress = female && role == Role.PEASANT;
         float width = torso + .7f;
-        cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
-        if (wearsDress) {
-            // Shape the fitted bodice under the neckline, then taper toward the belt.
-            cube(body, "bodice", 64, 0, -3.42f, 1.25f, -2.82f, 6.84f, 4.65f, 1.1f);
-            cube(body, "bodice_taper", 64, 0, -2.95f, 5.76f, -2.56f, 5.9f, 2.65f, .8f);
-        }
+        // A shallow forward shift shapes the dress using the same continuous cloth surface.
+        float front = wearsDress ? -2.49F : -2.3F;
+        cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, front, width, 11.5f, 4.6f);
         cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);

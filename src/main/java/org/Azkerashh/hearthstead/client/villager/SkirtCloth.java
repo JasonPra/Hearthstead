@@ -109,18 +109,24 @@ final class SkirtCloth {
             }
             float dx = point.x / radius;
             float dz = point.z / radius;
-            float target = radius;
+            float innerLimit = 0;
+            float outerLimit = Float.POSITIVE_INFINITY;
             for (var collider : colliders) {
                 collider.intoPartSpace().transformPosition(rayOrigin.set(0, point.y, 0));
                 collider.intoPartSpace().transformDirection(rayDirection.set(dx, 0, dz));
-                if (Intersectionf.intersectRayAab(rayOrigin, rayDirection, collider.min(), collider.max(), rayInterval)
-                        && (collider.insideSkirt() || rayInterval.x <= radius)) {
-                    // Resolve toward the outside, even when a fast-moving leg has crossed a vertex.
-                    target = Math.max(target, rayInterval.y + .025F);
+                if (Intersectionf.intersectRayAab(rayOrigin, rayDirection, collider.min(), collider.max(), rayInterval)) {
+                    if (collider.insideSkirt()) {
+                        // Legs and torso belong inside the cloth, even after an abrupt pose change.
+                        innerLimit = Math.max(innerLimit, rayInterval.y + .025F);
+                    } else if (rayInterval.x > 0) {
+                        // Hands hang outside the dress. Contact should dent the fabric toward the body.
+                        outerLimit = Math.min(outerLimit, rayInterval.x - .025F);
+                    }
                 }
             }
+            float target = Math.max(innerLimit, Math.min(radius, outerLimit));
             float correction = target - radius;
-            if (correction > 0) {
+            if (correction != 0) {
                 point.add(dx * correction, 0, dz * correction);
                 if (preserveVelocity) {
                     previous[i].add(dx * correction, 0, dz * correction);
@@ -136,8 +142,9 @@ final class SkirtCloth {
                 // The mirrored texture coordinate meets itself at the wrap, with no hard UV edge.
                 float u0 = clothU(col);
                 float u1 = clothU(col + 1);
-                float v0 = (row == ROWS - 2 ? 100 : 5 + row * 2) / 128F;
-                float v1 = v0 + 2 / 128F;
+                // Sample plain cloth between the tunic atlas's decorative pixels.
+                float v0 = (row == ROWS - 2 ? 100 : 7 + row) / 128F;
+                float v1 = v0 + (row == ROWS - 2 ? 2 : 1) / 128F;
                 renderPoint(sink, pose, row, col, normal, u0, v0, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col, normal, u0, v1, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col + 1, normal, u1, v1, light, overlay, color);
