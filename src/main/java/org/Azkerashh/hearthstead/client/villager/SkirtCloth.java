@@ -9,8 +9,8 @@ import org.joml.Vector3f;
 
 /** A closed cloth surface simulated in garment-local model pixels. */
 final class SkirtCloth {
-    private static final int AROUND = 16;
-    private static final int ROWS = 6;
+    private static final int AROUND = 24;
+    private static final int ROWS = 8;
     private static final float STEP = .25F;
 
     /** The inverse of a posed collider transform, in garment-local pixels. */
@@ -31,8 +31,11 @@ final class SkirtCloth {
             float t = row / (float) (ROWS - 1);
             for (int col = 0; col < AROUND; col++) {
                 double angle = (col + .5) * Math.TAU / AROUND;
-                float x = roundedSquare(Math.cos(angle)) * halfWidth * (.84F + .16F * t);
-                float z = roundedSquare(Math.sin(angle)) * halfDepth * (.85F + .15F * t);
+                // The belt is rectangular. Round the fabric progressively as it falls away from it.
+                float curve = .36F + .26F * t;
+                float flare = t * t * (3 - 2 * t);
+                float x = roundedSquare(Math.cos(angle), curve) * halfWidth * (.84F + .16F * flare);
+                float z = roundedSquare(Math.sin(angle), curve) * halfDepth * (.85F + .15F * flare);
                 int index = index(row, col);
                 rest[index] = new Vector3f(x, waist + t * (hem - waist), z);
                 positions[index] = new Vector3f(rest[index]);
@@ -41,8 +44,8 @@ final class SkirtCloth {
         }
     }
 
-    private static float roundedSquare(double value) {
-        return (float) Math.copySign(Math.pow(Math.abs(value), .62), value);
+    private static float roundedSquare(double value, float curve) {
+        return (float) Math.copySign(Math.pow(Math.abs(value), curve), value);
     }
 
     void update(float age, Collider[] colliders) {
@@ -109,6 +112,8 @@ final class SkirtCloth {
             }
             float dx = point.x / radius;
             float dz = point.z / radius;
+            // The hem crosses the raised boot cuffs. Give its faces more room between vertices.
+            float clearance = i / AROUND >= ROWS - 2 ? .22F : .06F;
             float innerLimit = 0;
             float outerLimit = Float.POSITIVE_INFINITY;
             for (var collider : colliders) {
@@ -117,7 +122,7 @@ final class SkirtCloth {
                 if (Intersectionf.intersectRayAab(rayOrigin, rayDirection, collider.min(), collider.max(), rayInterval)) {
                     if (collider.insideSkirt()) {
                         // Legs and torso belong inside the cloth, even after an abrupt pose change.
-                        innerLimit = Math.max(innerLimit, rayInterval.y + .025F);
+                        innerLimit = Math.max(innerLimit, rayInterval.y + clearance);
                     } else if (rayInterval.x > 0) {
                         // Hands hang outside the dress. Contact should dent the fabric toward the body.
                         outerLimit = Math.min(outerLimit, rayInterval.x - .025F);
@@ -143,8 +148,9 @@ final class SkirtCloth {
                 float u0 = clothU(col);
                 float u1 = clothU(col + 1);
                 // Sample plain cloth between the tunic atlas's decorative pixels.
-                float v0 = (row == ROWS - 2 ? 100 : 7 + row) / 128F;
-                float v1 = v0 + (row == ROWS - 2 ? 2 : 1) / 128F;
+                float clothStep = 4F / (ROWS - 2);
+                float v0 = (row == ROWS - 2 ? 100 : 7 + row * clothStep) / 128F;
+                float v1 = v0 + (row == ROWS - 2 ? 2 : clothStep) / 128F;
                 renderPoint(sink, pose, row, col, normal, u0, v0, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col, normal, u0, v1, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col + 1, normal, u1, v1, light, overlay, color);
@@ -154,7 +160,7 @@ final class SkirtCloth {
     }
 
     private static float clothU(int col) {
-        return (68 + Math.min(col, AROUND - col) * 2.5F) / 128;
+        return (68 + Math.min(col, AROUND - col) * (40F / AROUND)) / 128;
     }
 
     private void renderPoint(VertexConsumer sink, PoseStack.Pose pose, int row, int col,

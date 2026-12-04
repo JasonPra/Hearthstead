@@ -2,11 +2,13 @@ package org.Azkerashh.hearthstead.client.villager;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
+import net.minecraft.core.Direction;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -47,6 +49,12 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         WINTER
     }
 
+    private static final float DRESS_WIDTH = 7.7F;
+    private static final float DRESS_TOP = -.2F;
+    private static final float DRESS_HEIGHT = 11.5F;
+    private static final float DRESS_FRONT = -2.49F;
+    private static final float DRESS_DEPTH = 4.6F;
+
     private final boolean hasSkirt;
     private final boolean childSkirt;
     private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
@@ -81,8 +89,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             return;
         }
         activeSkirt = skirts.computeIfAbsent(entity, ignored -> childSkirt
-                ? new SkirtCloth(9.6F, 21.5F, 4.1F, 2.6F)
-                : new SkirtCloth(10.1F, 21F, 4.5F, 2.85F));
+                ? new SkirtCloth(9.45F, 21.5F, 4.1F, 2.6F)
+                : new SkirtCloth(9.95F, 21F, 4.5F, 2.85F));
         var bodyPose = new PoseStack();
         body.translateAndRotate(bodyPose);
         var intoSkirtSpace = new Matrix4f(bodyPose.last().pose()).invert();
@@ -92,8 +100,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         float armBottom = childSkirt ? 9.3F : 10.3F;
         activeSkirt.update(ageInTicks, new SkirtCloth.Collider[] {
                 new SkirtCloth.Collider(new Matrix4f(),
-                        new Vector3f(-4.05F, childSkirt ? 2 : -.2F, -2.6F),
-                        new Vector3f(4.05F, childSkirt ? 13.15F : 12.15F, 2.6F), true),
+                        new Vector3f(-3.53F, childSkirt ? 2 : DRESS_TOP, -2.03F),
+                        new Vector3f(3.53F, childSkirt ? 13.03F : 12.03F, 2.03F), true),
                 skirtCollider(leftLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
                         legWidth, legBottom, 2.55F, true),
                 skirtCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
@@ -119,7 +127,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     @Override
     public void renderToBuffer(PoseStack pose, VertexConsumer sink, int light, int overlay, int color) {
         super.renderToBuffer(pose, sink, light, overlay, color);
-        if (activeSkirt == null || !body.visible) {
+        if (!hasSkirt || !body.visible || body.skipDraw) {
             return;
         }
         pose.pushPose();
@@ -129,8 +137,44 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             pose.translate(0, 24F / 16, 0);
         }
         body.translateAndRotate(pose);
-        activeSkirt.render(pose.last(), sink, light, overlay, color);
+        if (!childSkirt) {
+            renderBodice(pose.last(), sink, light, overlay, color);
+        }
+        if (activeSkirt != null) {
+            activeSkirt.render(pose.last(), sink, light, overlay, color);
+        }
         pose.popPose();
+    }
+
+    private static void renderBodice(PoseStack.Pose pose, VertexConsumer sink, int light, int overlay, int color) {
+        // Replace the tunic's flat front with a faceted cloth panel that joins the original sides.
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 4; col++) {
+                float u0 = col / 4F;
+                float u1 = (col + 1) / 4F;
+                float v0 = row / 8F;
+                float v1 = (row + 1) / 8F;
+                bodiceVertex(pose, sink, u1, v0, light, overlay, color);
+                bodiceVertex(pose, sink, u0, v0, light, overlay, color);
+                bodiceVertex(pose, sink, u0, v1, light, overlay, color);
+                bodiceVertex(pose, sink, u1, v1, light, overlay, color);
+            }
+        }
+    }
+
+    private static void bodiceVertex(PoseStack.Pose pose, VertexConsumer sink, float u, float v,
+            int light, int overlay, int color) {
+        float height = DRESS_TOP + v * DRESS_HEIGHT;
+        float contour = Math.clamp(1 - Math.abs(height - 3.9F) / 3.15F, 0, 1);
+        float across = 4 * u * (1 - u);
+        float depth = DRESS_FRONT - .72F * across * contour;
+        float dx = -.72F * (4 - 8 * u) * contour / DRESS_WIDTH;
+        float dy = contour > 0 ? .72F * across * Math.signum(height - 3.9F) / 3.15F : 0;
+        float normal = (float) Math.sqrt(dx * dx + dy * dy + 1);
+        sink.addVertex(pose, (u - .5F) * DRESS_WIDTH / 16, height / 16, depth / 16)
+                .setColor(color).setUv((64 + DRESS_DEPTH + u * DRESS_WIDTH) / 128,
+                        (DRESS_DEPTH + v * DRESS_HEIGHT) / 128)
+                .setOverlay(overlay).setLight(light).setNormal(pose, dx / normal, dy / normal, -1 / normal);
     }
 
     private static LayerDefinition childLayer(boolean female) {
@@ -284,9 +328,14 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                                 .contains(role);
         boolean wearsDress = female && role == Role.PEASANT;
         float width = torso + .7f;
-        // A shallow forward shift shapes the dress using the same continuous cloth surface.
-        float front = wearsDress ? -2.49F : -2.3F;
-        cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, front, width, 11.5f, 4.6f);
+        if (wearsDress) {
+            var faces = EnumSet.complementOf(EnumSet.of(Direction.NORTH));
+            body.addOrReplaceChild("outer_tunic", CubeListBuilder.create().texOffs(64, 0)
+                    .addBox(-DRESS_WIDTH / 2, DRESS_TOP, DRESS_FRONT, DRESS_WIDTH, DRESS_HEIGHT, DRESS_DEPTH, faces),
+                    PartPose.ZERO);
+        } else {
+            cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
+        }
         cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);
@@ -477,8 +526,18 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
             }
         }
         if (role == Role.PEASANT) {
-            cube(body, "patched_vest", 96, 0, -width / 2 - .1f, .5f, -2.65f, width + .2f, 7, 5.3f);
-            if (!coveredHead) {
+            if (!female) {
+                cube(body, "patched_vest", 96, 0, -width / 2 - .1f, .5f, -2.65f, width + .2f, 7, 5.3f);
+            }
+            if (!coveredHead && female) {
+                // Fold the kerchief back from the fringe and tie it beside the braid.
+                cube(head, "kerchief_fold", 64, 96, -4.34f, -8.68f, -3.52f, 8.68f, 1.55f, 6.95f);
+                cube(head, "kerchief_sides", 64, 96, -4.41f, -7.37f, -1.9f, 8.82f, 1.24f, 5.63f);
+                cube(head, "kerchief_back", 64, 96, -3.82f, -8.42f, 2.91f, 7.64f, 2.76f, 1.64f);
+                cube(head, "kerchief_knot", 64, 96, -3.36f, -6.18f, 4.34f, 1.46f, 1.23f, .85f);
+                cube(head, "kerchief_long_tie", 64, 96, -3.51f, -5.21f, 4.43f, .87f, 2.48f, .53f);
+                cube(head, "kerchief_short_tie", 64, 96, -2.61f, -5.28f, 4.55f, .63f, 1.7f, .47f);
+            } else if (!coveredHead) {
                 // The crown covers the hairline. Short side panels leave the ears and lower hair visible.
                 // Keep the UVs inside the 32-pixel linen swatch while widening the geometry over the hair.
                 head.addOrReplaceChild("coif_crown", CubeListBuilder.create().texOffs(64, 96)
