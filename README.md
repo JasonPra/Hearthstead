@@ -18,5 +18,19 @@ Hollowhold requires Terralith and Biomes O’ Plenty on both client and server.
 Install Lithostitched for Terralith, and TerraBlender and GlitchCore for
 Biomes O’ Plenty. Gradle supplies all five automatically for development runs.
 
-Better Combat and Epic Fight are optional. Install either separately in a
-development run’s mods folder when testing it.
+Hollowhold also requires Epic Fight 21.17.3.1 or newer for NeoForge 1.21.1
+on both client and server. Gradle supplies it for development runs.
+
+## Regression debug world
+
+Choose **Hollowhold Regression Debug** under **World Type** when creating a
+world. Spawn faces both villager cages. The male is at X=5 and the female at X=9.
+The fixture uses a bedrock floor and barrier enclosures. Each cage holds one villager with two blocks of
+headroom. In Creative mode, hold a barrier to see the enclosure blocks.
+
+Removal marker `HOLLOWHOLD_REGRESSION_DEBUG` links to this list. Remove the
+`debug/RegressionDebugWorld.java` class, `data/hollowhold_debug/`,
+`assets/hollowhold_debug/`, and the `hollowhold_debug:regression` entry in
+`data/minecraft/tags/worldgen/world_preset/normal.json`. The debug class
+subscribes to world creation directly. Existing debug saves depend on the
+temporary biome, so use a disposable save.
