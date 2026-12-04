@@ -1,6 +1,6 @@
-# Hollowhold
+# Hearthstead
 
-A NeoForge mod for Minecraft Java Edition 1.21.1 where players build dungeon worlds, defend their territory in the Chaos Seed, and raid each other’s creations for loot.
+A village overhaul in development for Minecraft Java Edition 1.21.1 and NeoForge.
 
 ## Development
 
@@ -14,16 +14,16 @@ On Windows, use `gradlew.bat` for terminal commands. The build writes the mod JA
 
 ## Mod dependencies
 
-Hollowhold requires Terralith and Biomes O’ Plenty on both client and server.
+Hearthstead requires Terralith and Biomes O’ Plenty on both client and server.
 Install Lithostitched for Terralith, and TerraBlender and GlitchCore for
 Biomes O’ Plenty. Gradle supplies all five automatically for development runs.
 
-Hollowhold also requires Epic Fight 21.17.3.1 or newer for NeoForge 1.21.1
+Hearthstead also requires Epic Fight 21.17.3.1 or newer for NeoForge 1.21.1
 on both client and server. Gradle supplies it for development runs.
 
 ## Regression debug world
 
-Choose **Hollowhold Regression Debug** under **World Type** when creating a
+Choose **Hearthstead Regression Debug** under **World Type** when creating a
 world. Spawn faces both villager cages. The male is at X=5 and the female at X=9.
 The fixture uses a bedrock floor and barrier enclosures. Each cage holds one villager with two blocks of
 headroom. In Creative mode, hold a barrier to see the enclosure blocks.
