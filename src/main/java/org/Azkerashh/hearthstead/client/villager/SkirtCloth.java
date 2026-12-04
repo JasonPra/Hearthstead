@@ -168,10 +168,10 @@ final class SkirtCloth {
     }
 
     private static float clothV(int row) {
-        // Mirror the plain four-pixel swatch vertically. Two repeats keep the weave near
-        // the model's texel scale and share UVs at the fold, without sampling tunic trim.
-        int clothRows = ROWS - 2;
-        return (7 + Math.min(row, clothRows - row) * (8F / clothRows)) / 128F;
+        // Reverse the four-pixel swatch every two mesh bands. Adjacent bands share
+        // their edge UVs and the fabric uses twelve texels from waist to hem.
+        int phase = row % 4;
+        return (7 + 2 * Math.min(phase, 4 - phase)) / 128F;
     }
 
     private void renderPoint(VertexConsumer sink, PoseStack.Pose pose, int row, int col,
