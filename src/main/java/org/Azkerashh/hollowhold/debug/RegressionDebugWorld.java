@@ -37,10 +37,16 @@ public final class RegressionDebugWorld {
         }
 
         int floorY = level.getMinBuildHeight();
-        placeVillagerCage(level, new BlockPos(5, floorY, 5), HollowholdVillagers.MALE.get());
-        placeVillagerCage(level, new BlockPos(9, floorY, 5), HollowholdVillagers.FEMALE.get());
-        placeVillagerCage(level, new BlockPos(1, floorY, 5), HollowholdVillagers.BOY.get());
-        placeVillagerCage(level, new BlockPos(13, floorY, 5), HollowholdVillagers.GIRL.get());
+        var father = createVillager(level, HollowholdVillagers.MALE.get());
+        var mother = createVillager(level, HollowholdVillagers.FEMALE.get());
+        placeVillagerCage(level, new BlockPos(5, floorY, 5), father);
+        placeVillagerCage(level, new BlockPos(9, floorY, 5), mother);
+        var boy = createVillager(level, HollowholdVillagers.BOY.get());
+        var girl = createVillager(level, HollowholdVillagers.GIRL.get());
+        boy.inheritFrom(mother, father);
+        girl.inheritFrom(mother, father);
+        placeVillagerCage(level, new BlockPos(1, floorY, 5), boy);
+        placeVillagerCage(level, new BlockPos(13, floorY, 5), girl);
         level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0, level.getServer());
         event.getSettings().setGameType(GameType.CREATIVE);
         event.getSettings().setSpawn(new BlockPos(7, floorY + 1, -2), 0.0F);
@@ -54,7 +60,15 @@ public final class RegressionDebugWorld {
                 && flat.settings().getBiome().is(DEBUG_BIOME);
     }
 
-    private static void placeVillagerCage(ServerLevel level, BlockPos floor, EntityType<HollowholdVillager> type) {
+    private static HollowholdVillager createVillager(ServerLevel level, EntityType<HollowholdVillager> type) {
+        HollowholdVillager villager = type.create(level);
+        if (villager == null) {
+            throw new IllegalStateException("Unable to create debug villager for " + type);
+        }
+        return villager;
+    }
+
+    private static void placeVillagerCage(ServerLevel level, BlockPos floor, HollowholdVillager villager) {
         // Each cage has a 1×1 interior with two blocks of headroom and a complete barrier roof.
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -67,15 +81,11 @@ public final class RegressionDebugWorld {
             }
         }
 
-        HollowholdVillager villager = type.create(level);
-        if (villager == null) {
-            throw new IllegalStateException("Unable to create debug villager for " + type);
-        }
         villager.moveTo(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5, 180.0F, 0.0F);
         villager.setYHeadRot(180.0F);
         villager.setYBodyRot(180.0F);
         if (!level.addFreshEntity(villager)) {
-            throw new IllegalStateException("Unable to place debug villager for " + type);
+            throw new IllegalStateException("Unable to place debug villager for " + villager.getType());
         }
     }
 }

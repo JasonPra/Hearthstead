@@ -27,10 +27,7 @@ public final class VillagerRenderer extends HumanoidMobRenderer<HollowholdVillag
 
     @Override
     public ResourceLocation getTextureLocation(HollowholdVillager villager) {
-        // The UUID keeps cosmetic variation stable without syncing appearance fields.
-        var appearance = VillagerAppearance.seeded(villager.getUUID().hashCode());
         String outfit = villager.isBaby() ? (villager.isFemale() ? "child_girl" : "child_boy") : "peasant";
-        return VillagerTextures.texture(outfit,
-                new VillagerAppearance(villager.isFemale(), appearance.skin(), appearance.eyes(), appearance.hair()));
+        return VillagerTextures.texture(outfit, villager.appearance());
     }
 }

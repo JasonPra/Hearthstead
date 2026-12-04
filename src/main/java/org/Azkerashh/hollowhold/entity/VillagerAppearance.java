@@ -1,4 +1,4 @@
-package org.Azkerashh.hollowhold.client.villager;
+package org.Azkerashh.hollowhold.entity;
 
 /** Cosmetic variation is persisted independently of profession, grade and combat statistics. */
 public record VillagerAppearance(boolean female, int skin, int eyes, int hair) {
@@ -19,14 +19,4 @@ public record VillagerAppearance(boolean female, int skin, int eyes, int hair) {
                 (packed & 1) != 0, (packed >> 1) & 7, (packed >> 4) & 7, (packed >> 7) & 7);
     }
 
-    public static VillagerAppearance seeded(int seed) {
-        var random =
-                new java.util.Random(
-                        (Integer.toUnsignedLong(seed) ^ 0x9E3779B97F4A7C15L) * 0xBF58476D1CE4E5B9L);
-        return new VillagerAppearance(
-                random.nextBoolean(),
-                random.nextInt(SKINS),
-                random.nextInt(EYES),
-                random.nextInt(HAIR));
-    }
 }

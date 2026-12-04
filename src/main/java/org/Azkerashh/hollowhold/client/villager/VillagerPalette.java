@@ -1,5 +1,7 @@
 package org.Azkerashh.hollowhold.client.villager;
 
+import org.Azkerashh.hollowhold.entity.VillagerAppearance;
+
 /** Cosmetic palettes keep hair visibly separate from the selected complexion. */
 public final class VillagerPalette {
     private static final int[] SKIN = {0xf0d1b0, 0xdab08c, 0xc18d65, 0x9e694b, 0x774a35, 0x503326};

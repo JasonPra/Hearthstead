@@ -38,8 +38,16 @@ of the plains column in five columns of three. Yellow, blue, and white outlines
 mark the 5-, 17-, and 34-block squares. Plots populate as their chunks load and
 are recorded after placement so they can be edited without being rebuilt.
 
+Use `/villagertraits` near the cages in **Hearthstead Regression Debug** to
+toggle floating labels. They show each villager's appearance and inherited
+traits. The two children in a newly created debug world share the two adults
+as parents. Grandparent IDs appear when the family tree has those records.
+
+Run the genetics regression tests with `./gradlew runGameTestServer`.
+
 Removal marker `HOLLOWHOLD_REGRESSION_DEBUG` links to this list. Remove the
-`debug/RegressionDebugWorld.java` and `debug/VillageDesignPlots.java` classes, `data/hollowhold_debug/`,
+Java `debug/` package, `data/hollowhold/structure/debug_genetics.nbt`,
+`data/hollowhold_debug/`,
 `assets/hollowhold_debug/`, and the `hollowhold_debug:regression` entry in
 `data/minecraft/tags/worldgen/world_preset/normal.json`. The debug class
 subscribes to world creation directly. Existing debug saves depend on the

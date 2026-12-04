@@ -1,5 +1,7 @@
 package org.Azkerashh.hollowhold.client.villager;
 
+import org.Azkerashh.hollowhold.entity.VillagerAppearance;
+
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
