@@ -110,17 +110,25 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         body.yScale = 1F + .025F * inhale;
         // Stretch upward from the belt line and roll the relaxed arms out with the inhale.
         body.y -= 10F * (body.yScale - 1F);
-        // Give the adult dress a little room at rest without changing either walking pose.
-        float dressArmClearance = hasSkirt && !childSkirt ? .22F * idle : 0F;
+        boolean fittedShoulders = hasSkirt && !childSkirt;
+        if (fittedShoulders) {
+            // HumanoidModel places both arms at ±5. Restore the dress model's ±4.5 pivots.
+            float shoulderX = .5F * Mth.cos(body.yRot);
+            float shoulderZ = .5F * Mth.sin(body.yRot);
+            leftArm.x -= shoulderX;
+            rightArm.x += shoulderX;
+            leftArm.z += shoulderZ;
+            rightArm.z -= shoulderZ;
+        }
+        // Rotate around the attached shoulder so only the hand moves away from the waist.
+        float armRoll = (fittedShoulders ? .062F * idle : 0F) + .035F * inhale;
         if (leftArmPose == ArmPose.EMPTY) {
-            leftArm.x += dressArmClearance;
             leftArm.y -= .20F * inhale;
-            leftArm.zRot -= .035F * inhale;
+            leftArm.zRot -= armRoll;
         }
         if (rightArmPose == ArmPose.EMPTY) {
-            rightArm.x -= dressArmClearance;
             rightArm.y -= .20F * inhale;
-            rightArm.zRot += .035F * inhale;
+            rightArm.zRot += armRoll;
         }
         if (!hasSkirt) {
             return;
