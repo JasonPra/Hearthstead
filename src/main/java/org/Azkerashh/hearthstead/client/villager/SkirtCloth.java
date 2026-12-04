@@ -152,10 +152,9 @@ final class SkirtCloth {
                 // The mirrored texture coordinate meets itself at the wrap, with no hard UV edge.
                 float u0 = clothU(col);
                 float u1 = clothU(col + 1);
-                // Sample plain cloth between the tunic atlas's decorative pixels.
-                float clothStep = 4F / (ROWS - 2);
-                float v0 = (row == ROWS - 2 ? 100 : 7 + row * clothStep) / 128F;
-                float v1 = v0 + (row == ROWS - 2 ? 2 : clothStep) / 128F;
+                boolean hem = row == ROWS - 2;
+                float v0 = hem ? 100 / 128F : clothV(row);
+                float v1 = hem ? 102 / 128F : clothV(row + 1);
                 renderPoint(sink, pose, row, col, normal, u0, v0, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col, normal, u0, v1, light, overlay, color);
                 renderPoint(sink, pose, row + 1, col + 1, normal, u1, v1, light, overlay, color);
@@ -165,7 +164,14 @@ final class SkirtCloth {
     }
 
     private static float clothU(int col) {
-        return (68 + Math.min(col, AROUND - col) * (40F / AROUND)) / 128;
+        return (68 + Math.min(col, AROUND - col) * (32F / AROUND)) / 128;
+    }
+
+    private static float clothV(int row) {
+        // Mirror the plain four-pixel swatch vertically. Two repeats keep the weave near
+        // the model's texel scale and share UVs at the fold, without sampling tunic trim.
+        int clothRows = ROWS - 2;
+        return (7 + Math.min(row, clothRows - row) * (8F / clothRows)) / 128F;
     }
 
     private void renderPoint(VertexConsumer sink, PoseStack.Pose pose, int row, int col,
