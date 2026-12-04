@@ -86,17 +86,34 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         var bodyPose = new PoseStack();
         body.translateAndRotate(bodyPose);
         var intoSkirtSpace = new Matrix4f(bodyPose.last().pose()).invert();
-        activeSkirt.update(ageInTicks, skirtLeg(leftLeg, intoSkirtSpace), skirtLeg(rightLeg, intoSkirtSpace));
+        float legBottom = childSkirt ? 11.2F : 12.35F;
+        float legWidth = childSkirt ? 2.05F : 2.5F;
+        float armTop = childSkirt ? -1.45F : -2.6F;
+        float armBottom = childSkirt ? 9.3F : 10.3F;
+        activeSkirt.update(ageInTicks, new SkirtCloth.Collider[] {
+                new SkirtCloth.Collider(new Matrix4f(),
+                        new Vector3f(-4.05F, childSkirt ? 2 : -.2F, -2.6F),
+                        new Vector3f(4.05F, childSkirt ? 13.15F : 12.15F, 2.6F), true),
+                skirtCollider(leftLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
+                        legWidth, legBottom, 2.55F, true),
+                skirtCollider(rightLeg, intoSkirtSpace, -legWidth, -.35F, -2.95F,
+                        legWidth, legBottom, 2.55F, true),
+                skirtCollider(leftArm, intoSkirtSpace, -1.75F, armTop, -2.8F,
+                        2.75F, armBottom, 2.8F, false),
+                skirtCollider(rightArm, intoSkirtSpace, -2.75F, armTop, -2.8F,
+                        1.75F, armBottom, 2.8F, false)
+        });
     }
 
-    private SkirtCloth.Leg skirtLeg(ModelPart leg, Matrix4f intoSkirtSpace) {
-        var legPose = new PoseStack();
-        leg.translateAndRotate(legPose);
-        var matrix = intoSkirtSpace.mul(legPose.last().pose(), new Matrix4f());
-        // Collision runs from the hip through the shin, using the same final pose as rendering.
-        var hip = matrix.transformPosition(new Vector3f()).mul(16);
-        var ankle = matrix.transformPosition(new Vector3f(0, (childSkirt ? 10F : 11F) / 16, 0)).mul(16);
-        return new SkirtCloth.Leg(hip, ankle, childSkirt ? 2.4F : 2.8F);
+    private static SkirtCloth.Collider skirtCollider(ModelPart part, Matrix4f intoSkirtSpace,
+            float minX, float minY, float minZ, float maxX, float maxY, float maxZ, boolean insideSkirt) {
+        var partPose = new PoseStack();
+        part.translateAndRotate(partPose);
+        var partToSkirt = intoSkirtSpace.mul(partPose.last().pose(), new Matrix4f());
+        // Keep dimensions and collision transforms in model pixels throughout the solver.
+        partToSkirt.setTranslation(partToSkirt.m30() * 16, partToSkirt.m31() * 16, partToSkirt.m32() * 16);
+        return new SkirtCloth.Collider(partToSkirt.invert(),
+                new Vector3f(minX, minY, minZ), new Vector3f(maxX, maxY, maxZ), insideSkirt);
     }
 
     @Override
@@ -268,6 +285,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         boolean wearsDress = female && role == Role.PEASANT;
         float width = torso + .7f;
         cube(body, "outer_tunic", 64, 0, -width / 2, -.2f, -2.3f, width, 11.5f, 4.6f);
+        if (wearsDress) {
+            // Shape the fitted bodice under the neckline, then taper toward the belt.
+            cube(body, "bodice", 64, 0, -3.42f, 1.25f, -2.82f, 6.84f, 4.65f, 1.1f);
+            cube(body, "bodice_taper", 64, 0, -2.95f, 5.76f, -2.56f, 5.9f, 2.65f, .8f);
+        }
         cube(body, "collar", 64, 96, -3, -.4f, -2.7f, 6, 1.4f, 5.4f);
         cube(body, "belt", 64, 32, -width / 2 - .2f, 9, -2.65f, width + .4f, 1.3f, 5.3f);
         cube(body, "buckle", 96, 32, -.8f, 9.05f, -2.95f, 1.6f, 1.1f, .4f);

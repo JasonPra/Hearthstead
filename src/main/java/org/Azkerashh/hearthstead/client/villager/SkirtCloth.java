@@ -2,6 +2,9 @@ package org.Azkerashh.hearthstead.client.villager;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Intersectionf;
+import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /** A closed cloth surface simulated in garment-local model pixels. */
@@ -10,16 +13,17 @@ final class SkirtCloth {
     private static final int ROWS = 6;
     private static final float STEP = .25F;
 
-    /** Both endpoints are in garment-local space so other animation rigs can supply their poses. */
-    record Leg(Vector3f hip, Vector3f ankle, float radius) {
+    /** The inverse of a posed collider transform, in garment-local pixels. */
+    record Collider(Matrix4f intoPartSpace, Vector3f min, Vector3f max, boolean insideSkirt) {
     }
 
     private final Vector3f[] rest = new Vector3f[ROWS * AROUND];
     private final Vector3f[] positions = new Vector3f[rest.length];
     private final Vector3f[] previous = new Vector3f[rest.length];
     private final Vector3f offset = new Vector3f();
-    private final Vector3f axis = new Vector3f();
-    private final Vector3f nearest = new Vector3f();
+    private final Vector3f rayOrigin = new Vector3f();
+    private final Vector3f rayDirection = new Vector3f();
+    private final Vector2f rayInterval = new Vector2f();
     private float simulatedAge = Float.NaN;
 
     SkirtCloth(float waist, float hem, float halfWidth, float halfDepth) {
@@ -41,7 +45,7 @@ final class SkirtCloth {
         return (float) Math.copySign(Math.pow(Math.abs(value), .62), value);
     }
 
-    void update(float age, Leg left, Leg right) {
+    void update(float age, Collider[] colliders) {
         if (!Float.isFinite(simulatedAge) || age < simulatedAge || age - simulatedAge > 3) {
             for (int i = 0; i < rest.length; i++) {
                 positions[i].set(rest[i]);
@@ -50,12 +54,14 @@ final class SkirtCloth {
             simulatedAge = age - STEP;
         }
         while (simulatedAge + STEP <= age) {
-            step(left, right);
+            step(colliders);
             simulatedAge += STEP;
         }
+        // A render can present a new pose before the next fixed step, especially on a hit.
+        projectCollisions(colliders, true);
     }
 
-    private void step(Leg left, Leg right) {
+    private void step(Collider[] colliders) {
         // Verlet integration gives the hem momentum. The first ring is pinned at the waist.
         for (int i = AROUND; i < positions.length; i++) {
             var point = positions[i];
@@ -74,10 +80,7 @@ final class SkirtCloth {
                     constrain(point, index(row - 1, col + 1), .30F);
                 }
             }
-            for (int i = AROUND; i < positions.length; i++) {
-                collide(i, left);
-                collide(i, right);
-            }
+            projectCollisions(colliders, false);
         }
     }
 
@@ -95,48 +98,69 @@ final class SkirtCloth {
         }
     }
 
-    private void collide(int i, Leg leg) {
-        var point = positions[i];
-        leg.ankle().sub(leg.hip(), axis);
-        float projection = axis.dot(offset.set(point).sub(leg.hip())) / Math.max(.001F, axis.lengthSquared());
-        nearest.set(leg.hip()).fma(Math.clamp(projection, 0, 1), axis);
-        offset.set(point).sub(nearest);
-        float distance = offset.length();
-        if (distance >= leg.radius()) {
-            return;
+    private void projectCollisions(Collider[] colliders, boolean preserveVelocity) {
+        for (int i = AROUND; i < positions.length; i++) {
+            var point = positions[i];
+            float radius = (float) Math.hypot(point.x, point.z);
+            if (radius < .001F) {
+                point.x = rest[i].x;
+                point.z = rest[i].z;
+                radius = (float) Math.hypot(point.x, point.z);
+            }
+            float dx = point.x / radius;
+            float dz = point.z / radius;
+            float target = radius;
+            for (var collider : colliders) {
+                collider.intoPartSpace().transformPosition(rayOrigin.set(0, point.y, 0));
+                collider.intoPartSpace().transformDirection(rayDirection.set(dx, 0, dz));
+                if (Intersectionf.intersectRayAab(rayOrigin, rayDirection, collider.min(), collider.max(), rayInterval)
+                        && (collider.insideSkirt() || rayInterval.x <= radius)) {
+                    // Resolve toward the outside, even when a fast-moving leg has crossed a vertex.
+                    target = Math.max(target, rayInterval.y + .025F);
+                }
+            }
+            float correction = target - radius;
+            if (correction > 0) {
+                point.add(dx * correction, 0, dz * correction);
+                if (preserveVelocity) {
+                    previous[i].add(dx * correction, 0, dz * correction);
+                }
+            }
         }
-        if (distance < .001F) {
-            offset.set(rest[i].x, 0, rest[i].z).normalize();
-        } else {
-            offset.div(distance);
-        }
-        point.set(nearest).fma(leg.radius(), offset);
     }
 
     void render(PoseStack.Pose pose, VertexConsumer sink, int light, int overlay, int color) {
         var normal = new Vector3f();
         for (int row = 0; row < ROWS - 1; row++) {
             for (int col = 0; col < AROUND; col++) {
-                var a = positions[index(row, col)];
-                var b = positions[index(row + 1, col)];
-                var c = positions[index(row + 1, col + 1)];
-                var d = positions[index(row, col + 1)];
-                b.sub(a, normal).cross(d.sub(a, offset));
-                if (normal.lengthSquared() < .0001F) {
-                    continue;
-                }
-                normal.normalize();
-                float u0 = (68 + col * 1.25F) / 128;
-                float u1 = u0 + 1.25F / 128;
-                // Continue the existing tunic cloth on the skirt and use its linen trim at the hem.
+                // The mirrored texture coordinate meets itself at the wrap, with no hard UV edge.
+                float u0 = clothU(col);
+                float u1 = clothU(col + 1);
                 float v0 = (row == ROWS - 2 ? 100 : 5 + row * 2) / 128F;
                 float v1 = v0 + 2 / 128F;
-                vertex(sink, pose, a, normal, u0, v0, light, overlay, color);
-                vertex(sink, pose, b, normal, u0, v1, light, overlay, color);
-                vertex(sink, pose, c, normal, u1, v1, light, overlay, color);
-                vertex(sink, pose, d, normal, u1, v0, light, overlay, color);
+                renderPoint(sink, pose, row, col, normal, u0, v0, light, overlay, color);
+                renderPoint(sink, pose, row + 1, col, normal, u0, v1, light, overlay, color);
+                renderPoint(sink, pose, row + 1, col + 1, normal, u1, v1, light, overlay, color);
+                renderPoint(sink, pose, row, col + 1, normal, u1, v0, light, overlay, color);
             }
         }
+    }
+
+    private static float clothU(int col) {
+        return (68 + Math.min(col, AROUND - col) * 2.5F) / 128;
+    }
+
+    private void renderPoint(VertexConsumer sink, PoseStack.Pose pose, int row, int col,
+            Vector3f normal, float u, float v, int light, int overlay, int color) {
+        var point = positions[index(row, col)];
+        // Average the adjacent surface directions so every quad sharing a vertex shades it identically.
+        positions[index(Math.min(row + 1, ROWS - 1), col)]
+                .sub(positions[index(Math.max(row - 1, 0), col)], normal)
+                .cross(positions[index(row, col + 1)].sub(positions[index(row, col + AROUND - 1)], offset));
+        if (normal.lengthSquared() < .0001F) {
+            normal.set(rest[index(row, col)].x, 0, rest[index(row, col)].z);
+        }
+        vertex(sink, pose, point, normal.normalize(), u, v, light, overlay, color);
     }
 
     private static void vertex(VertexConsumer sink, PoseStack.Pose pose, Vector3f point,
