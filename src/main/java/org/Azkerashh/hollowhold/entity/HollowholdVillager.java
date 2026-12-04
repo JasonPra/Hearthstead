@@ -7,19 +7,32 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.Level;
 
-/** Base villager for the NPC overhaul. Both appearances share the same behavior. */
+/** Base villager for the NPC overhaul. All appearances share the same behavior. */
 public final class HollowholdVillager extends PathfinderMob {
     private final boolean female;
+    private final boolean child;
 
-    public HollowholdVillager(EntityType<? extends HollowholdVillager> type, Level level) {
+    public HollowholdVillager(EntityType<? extends HollowholdVillager> type, Level level, boolean female, boolean child) {
         super(type, level);
         // The entity type preserves the selected appearance across saves and client sync.
-        female = type == HollowholdVillagers.FEMALE.get();
+        this.female = female;
+        this.child = child;
         setNoAi(true);
     }
 
     public boolean isFemale() {
         return female;
+    }
+
+    @Override
+    public boolean isBaby() {
+        return child;
+    }
+
+    @Override
+    public float getAgeScale() {
+        // The child entity types already declare their smaller collision dimensions.
+        return 1.0F;
     }
 
     @Override
@@ -50,6 +63,7 @@ public final class HollowholdVillager extends PathfinderMob {
     @Override
     public float getVoicePitch() {
         // Keep the vanilla pitch variation and shift each voice into a distinct range.
-        return super.getVoicePitch() * (female ? 1.23F : 0.87F);
+        float voice = super.getVoicePitch();
+        return voice * (child ? (female ? 1.10F : 0.97F) : (female ? 1.23F : 0.87F));
     }
 }

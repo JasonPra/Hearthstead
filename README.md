@@ -24,7 +24,8 @@ on both client and server. Gradle supplies it for development runs.
 ## Regression debug world
 
 Choose **Hearthstead Regression Debug** under **World Type** when creating a
-world. Spawn faces both villager cages. The male is at X=5 and the female at X=9.
+world. Spawn faces four villager cages, with the boy at X=1, adult male at X=5,
+adult female at X=9, and girl at X=13.
 The fixture uses a bedrock floor and barrier enclosures. Each cage holds one villager with two blocks of
 headroom. In Creative mode, hold a barrier to see the enclosure blocks.
 

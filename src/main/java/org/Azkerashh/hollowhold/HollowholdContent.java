@@ -37,6 +37,13 @@ public final class HollowholdContent {
             "female_villager_spawn_egg", () -> new DeferredSpawnEggItem(
                     HollowholdVillagers.FEMALE, 0x694A32, 0xAF8069, new Item.Properties()));
 
+    private static final DeferredItem<DeferredSpawnEggItem> BOY_EGG = ITEMS.register(
+            "villager_boy_spawn_egg", () -> new DeferredSpawnEggItem(
+                    HollowholdVillagers.BOY, 0x4D8797, 0xD9C79D, new Item.Properties()));
+    private static final DeferredItem<DeferredSpawnEggItem> GIRL_EGG = ITEMS.register(
+            "villager_girl_spawn_egg", () -> new DeferredSpawnEggItem(
+                    HollowholdVillagers.GIRL, 0x975945, 0xD9C79D, new Item.Properties()));
+
     // Resolve the registered item when Minecraft builds the tab.
     static {
         TABS.register("hollowhold", () -> CreativeModeTab.builder()
@@ -46,6 +53,8 @@ public final class HollowholdContent {
                     output.accept(GRAVEL_PATH_ITEM.get());
                     output.accept(MALE_VILLAGER_EGG.get());
                     output.accept(FEMALE_VILLAGER_EGG.get());
+                    output.accept(BOY_EGG.get());
+                    output.accept(GIRL_EGG.get());
                 })
                 .build());
     }

@@ -41,8 +41,10 @@ public final class RegressionDebugWorld {
         int floorY = level.getMinBuildHeight();
         placeVillagerCage(level, new BlockPos(5, floorY, 5), HollowholdVillagers.MALE.get());
         placeVillagerCage(level, new BlockPos(9, floorY, 5), HollowholdVillagers.FEMALE.get());
+        placeVillagerCage(level, new BlockPos(1, floorY, 5), HollowholdVillagers.BOY.get());
+        placeVillagerCage(level, new BlockPos(13, floorY, 5), HollowholdVillagers.GIRL.get());
         level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(0, level.getServer());
-        event.getSettings().setSpawn(new BlockPos(7, floorY + 1, 1), 0.0F);
+        event.getSettings().setSpawn(new BlockPos(7, floorY + 1, -2), 0.0F);
         event.setCanceled(true);
     }
 

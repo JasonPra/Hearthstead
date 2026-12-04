@@ -14,17 +14,23 @@ public final class HollowholdVillagers {
             DeferredRegister.create(Registries.ENTITY_TYPE, Hollowhold.MODID);
 
     public static final DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> MALE =
-            registerType("male_villager");
+            registerType("male_villager", false, false);
     public static final DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> FEMALE =
-            registerType("female_villager");
+            registerType("female_villager", true, false);
+    public static final DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> BOY =
+            registerType("villager_boy", false, true);
+    public static final DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> GIRL =
+            registerType("villager_girl", true, true);
 
     private HollowholdVillagers() {
     }
 
-    private static DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> registerType(String name) {
+    private static DeferredHolder<EntityType<?>, EntityType<HollowholdVillager>> registerType(
+            String name, boolean female, boolean child) {
         return TYPES.register(name, () -> EntityType.Builder
-                .of(HollowholdVillager::new, MobCategory.CREATURE)
-                .sized(0.6F, 1.8F)
+                .<HollowholdVillager>of((type, level) -> new HollowholdVillager(type, level, female, child),
+                        MobCategory.CREATURE)
+                .sized(child ? 0.45F : 0.6F, child ? 1.1F : 1.8F)
                 .clientTrackingRange(8)
                 .build(Hollowhold.MODID + ":" + name));
     }
@@ -38,5 +44,7 @@ public final class HollowholdVillagers {
         var attributes = HollowholdVillager.createMobAttributes().build();
         event.put(MALE.get(), attributes);
         event.put(FEMALE.get(), attributes);
+        event.put(BOY.get(), attributes);
+        event.put(GIRL.get(), attributes);
     }
 }

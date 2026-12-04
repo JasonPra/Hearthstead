@@ -54,6 +54,56 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         super(layer(role, female, helmeted, cut).bakeRoot());
     }
 
+    VillagerModel(boolean female, boolean child) {
+        super((child ? childLayer(female) : layer(Role.PEASANT, female)).bakeRoot());
+    }
+
+    private static LayerDefinition childLayer(boolean female) {
+        var mesh = new MeshDefinition();
+        var root = mesh.getRoot();
+
+        // HumanoidModel already scales the head and body separately for babies.
+        // Its baby head translation is applied after the head scale. Offset the
+        // geometry to join the head to the shortened body at the collar.
+        float headOffset = 16.0F / 3.0F;
+        var head = root.addOrReplaceChild("head",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4, headOffset - 12, -4, 8, 8, 8), PartPose.ZERO);
+        root.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO);
+        cube(head, "hair", 64, 64, -4.1f, headOffset - 12.2f, -4.1f, 8.2f, 1.5f, 8.2f);
+        cube(head, "back_hair", 64, 64, -4.08f, headOffset - 11, 3, 8.16f, 4.5f, 1.15f);
+        if (female) {
+            cube(head, "left_braid", 64, 64, -4.4f, headOffset - 8.5f, 2.4f, 1.5f, 5, 1.35f);
+            cube(head, "right_braid", 64, 64, 2.9f, headOffset - 8.5f, 2.4f, 1.5f, 5, 1.35f);
+        }
+
+        var body = root.addOrReplaceChild("body",
+                CubeListBuilder.create().texOffs(64, 112).addBox(-3.5f, 2, -2, 7, 11, 4), PartPose.ZERO);
+        // A bib and stitched pocket distinguish the children's outfits from belted adult tunics.
+        cube(body, "shirt_collar", 96, 112, -3, 2, -2.25f, 6, 1.25f, 4.5f);
+        cube(body, "bib", 64, 42, -2.5f, 3.5f, -2.25f, 5, 6, .4f);
+        cube(body, "patch_pocket", 80, 42, -1.65f, 7, -2.55f, 3.3f, 2, .45f);
+
+        var right = root.addOrReplaceChild("right_arm",
+                CubeListBuilder.create().texOffs(40, 16).addBox(-2, -1, -1.5f, 3, 10, 3),
+                PartPose.offset(-4.5f, 3, 0));
+        var left = root.addOrReplaceChild("left_arm",
+                CubeListBuilder.create().texOffs(40, 16).mirror().addBox(-1, -1, -1.5f, 3, 10, 3),
+                PartPose.offset(4.5f, 3, 0));
+        cube(right, "short_sleeve", 64, 112, -2.2f, -1.15f, -1.72f, 3.4f, 4.7f, 3.44f);
+        cube(left, "short_sleeve", 64, 112, -1.2f, -1.15f, -1.72f, 3.4f, 4.7f, 3.44f);
+
+        var rightLeg = root.addOrReplaceChild("right_leg",
+                CubeListBuilder.create().texOffs(96, 0).addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
+                PartPose.offset(-1.8f, 13, 0));
+        var leftLeg = root.addOrReplaceChild("left_leg",
+                CubeListBuilder.create().texOffs(96, 0).mirror().addBox(-1.7f, 0, -1.7f, 3.4f, 11, 3.4f),
+                PartPose.offset(1.8f, 13, 0));
+        for (var leg : new PartDefinition[] {rightLeg, leftLeg}) {
+            cube(leg, "soft_shoe", 96, 32, -1.8f, 9, -2.1f, 3.6f, 2, 3.9f);
+        }
+        return LayerDefinition.create(mesh, 128, 128);
+    }
+
     private static PartDefinition cube(
             PartDefinition parent,
             String name,

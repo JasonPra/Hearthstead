@@ -4,5 +4,9 @@
   "entity.hollowhold.male_villager": "Male Villager",
   "item.hollowhold.male_villager_spawn_egg": "Male Villager Spawn Egg",
   "entity.hollowhold.female_villager": "Female Villager",
-  "item.hollowhold.female_villager_spawn_egg": "Female Villager Spawn Egg"
+  "item.hollowhold.female_villager_spawn_egg": "Female Villager Spawn Egg",
+  "entity.hollowhold.villager_boy": "Villager Boy",
+  "item.hollowhold.villager_boy_spawn_egg": "Villager Boy Spawn Egg",
+  "entity.hollowhold.villager_girl": "Villager Girl",
+  "item.hollowhold.villager_girl_spawn_egg": "Villager Girl Spawn Egg"
 }

@@ -13,21 +13,24 @@ import org.Azkerashh.hollowhold.entity.HollowholdVillagers;
 
 @EventBusSubscriber(modid = Hollowhold.MODID, value = Dist.CLIENT)
 public final class VillagerRenderer extends HumanoidMobRenderer<HollowholdVillager, VillagerModel<HollowholdVillager>> {
-    private VillagerRenderer(EntityRendererProvider.Context context, boolean female) {
-        super(context, new VillagerModel<>(VillagerModel.Role.PEASANT, female), 0.45F);
+    private VillagerRenderer(EntityRendererProvider.Context context, boolean female, boolean child) {
+        super(context, new VillagerModel<>(female, child), child ? 0.26F : 0.45F);
     }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(HollowholdVillagers.MALE.get(), context -> new VillagerRenderer(context, false));
-        event.registerEntityRenderer(HollowholdVillagers.FEMALE.get(), context -> new VillagerRenderer(context, true));
+        event.registerEntityRenderer(HollowholdVillagers.MALE.get(), context -> new VillagerRenderer(context, false, false));
+        event.registerEntityRenderer(HollowholdVillagers.FEMALE.get(), context -> new VillagerRenderer(context, true, false));
+        event.registerEntityRenderer(HollowholdVillagers.BOY.get(), context -> new VillagerRenderer(context, false, true));
+        event.registerEntityRenderer(HollowholdVillagers.GIRL.get(), context -> new VillagerRenderer(context, true, true));
     }
 
     @Override
     public ResourceLocation getTextureLocation(HollowholdVillager villager) {
         // The UUID keeps cosmetic variation stable without syncing appearance fields.
         var appearance = VillagerAppearance.seeded(villager.getUUID().hashCode());
-        return VillagerTextures.texture(VillagerModel.Role.PEASANT,
+        String outfit = villager.isBaby() ? (villager.isFemale() ? "child_girl" : "child_boy") : "peasant";
+        return VillagerTextures.texture(outfit,
                 new VillagerAppearance(villager.isFemale(), appearance.skin(), appearance.eyes(), appearance.hair()));
     }
 }

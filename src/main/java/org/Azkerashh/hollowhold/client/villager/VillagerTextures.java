@@ -15,8 +15,8 @@ public final class VillagerTextures {
     private static final int[] EYES = {0x506d7b, 0x5c7550, 0x614332, 0x96825d, 0x717575, 0x382e29};
 
     public static ResourceLocation texture(
-            VillagerModel.Role role, VillagerAppearance appearance) {
-        var name = role.name().toLowerCase(Locale.ROOT) + "/" + appearance.packed();
+            String outfit, VillagerAppearance appearance) {
+        var name = outfit + "/" + appearance.packed();
         var existing = CACHE.get(name);
         if (existing != null) {
             return existing;
@@ -25,7 +25,7 @@ public final class VillagerTextures {
                 ResourceLocation.fromNamespaceAndPath(
                         "hollowhold",
                         "textures/entity/villager/"
-                                + role.name().toLowerCase(Locale.ROOT)
+                                + outfit
                                 + ".png");
         var manager = Minecraft.getInstance().getTextureManager();
         try (var stream = Minecraft.getInstance().getResourceManager().open(resource);
