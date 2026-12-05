@@ -6,6 +6,7 @@
   "mixins": [
   ],
   "client": [
+    "client.RagdollShadowMixin"
   ],
   "injectors": {
     "defaultRequire": 1

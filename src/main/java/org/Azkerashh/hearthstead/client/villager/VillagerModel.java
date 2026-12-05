@@ -12,6 +12,7 @@ import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -137,6 +138,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         } else {
             updateSkirt(entity, ageInTicks);
         }
+    }
+
+    Vec3 ragdollShadowCenter(T entity) {
+        var pose = deathPoses.get(entity);
+        return pose == null || pose.ragdoll == null ? null : pose.ragdoll.shadowCenter();
     }
 
     float deathYaw(T entity, float yaw) {

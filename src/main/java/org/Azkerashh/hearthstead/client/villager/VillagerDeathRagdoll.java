@@ -29,6 +29,7 @@ final class VillagerDeathRagdoll {
     private final PartPose head;
     private final Vec3 shoulderCenter;
     private int simulatedTick;
+    private Vec3 shadowCenter;
     private int settledTick = -1;
 
     VillagerDeathRagdoll(LivingEntity entity, float yaw, Vec3 origin, boolean child, Snapshot pose, Snapshot previous) {
@@ -64,11 +65,18 @@ final class VillagerDeathRagdoll {
                 physics.add(start.world(torsoCenter), velocity.add(impulse.scale(.78)), .15 * scale, 2)
         };
         torso = physics.rigidBody(anchors);
+        // Cover the trunk between the pelvis, shoulders and sternum.
+        physics.coverSegment(anchors[0], anchors[2], .165 * scale);
+        physics.coverSegment(anchors[1], anchors[3], .165 * scale);
+        for (int index = 0; index < 5; index++) {
+            physics.coverSegment(anchors[index], anchors[5], .165 * scale);
+        }
         Vec3 headCenter = pose.headCenter(child);
         skull = physics.add(start.world(headCenter),
                 carryMotion(start, upperVelocity, headCenter, previous == null ? headCenter : previous.headCenter(child)),
                 (child ? .18 : .24) * entityScale, 1.6);
         physics.connect(anchors[4], skull);
+        physics.coverSegment(anchors[4], skull, (child ? .13 : .145) * entityScale);
         physics.limitNeck(torso, 4, skull);
 
         limbs = new Limb[starts.length];
@@ -90,6 +98,8 @@ final class VillagerDeathRagdoll {
                     carryMotion(start, velocity.add(impulse.scale(arm ? .42 : .12)), seed.end, earlier.end), (arm ? .12 : .155) * scale, .75);
             physics.connect(anchors[index], hinge);
             physics.connect(hinge, end);
+            physics.coverSegment(anchors[index], hinge, (arm ? .147 : .16) * scale);
+            physics.coverSegment(hinge, end, (arm ? .15 : .178) * scale);
             physics.limitLimb(torso, index, hinge, end, scale);
             limbs[index] = new Limb(seed, hinge, end);
         }
@@ -106,7 +116,20 @@ final class VillagerDeathRagdoll {
         while (simulatedTick < nextTick && !physics.isSettled()) {
             physics.tick((position, movement, radius) -> {
                 var bounds = AABB.ofSize(position, radius * 2, radius * 2, radius * 2);
-                return Entity.collideBoundingBox(entity, movement, bounds, entity.level(), List.of());
+                // Sweeps only prevent new overlaps. A seeded or projected contact
+                // can already be partly inside a block and needs to get out first.
+                double lift = 0;
+                for (var shape : entity.level().getBlockCollisions(entity, bounds)) {
+                    for (var block : shape.toAabbs()) {
+                        if (block.intersects(bounds) && block.maxY > position.y - radius
+                                && block.maxY - bounds.minY <= radius * 2) {
+                            lift = Math.max(lift, block.maxY - bounds.minY);
+                        }
+                    }
+                }
+                Vec3 recovery = new Vec3(0, lift, 0);
+                return recovery.add(Entity.collideBoundingBox(entity, movement, bounds.move(recovery),
+                        entity.level(), List.of()));
             });
             simulatedTick++;
         }
@@ -152,6 +175,7 @@ final class VillagerDeathRagdoll {
         model.rightArm.y -= lift;
         model.leftLeg.y -= lift;
         model.rightLeg.y -= lift;
+        shadowCenter = anchors[5].add(0, lift * frame.unit(), 0);
     }
 
     private static final class GroundContact {
@@ -197,6 +221,10 @@ final class VillagerDeathRagdoll {
             return level.getBlockState(pos).getCollisionShape(level, pos).toAabbs().stream()
                     .map(shape -> shape.move(pos)).toList();
         }
+    }
+
+    Vec3 shadowCenter() {
+        return shadowCenter;
     }
 
     boolean clothCanRest(int deathTime) {

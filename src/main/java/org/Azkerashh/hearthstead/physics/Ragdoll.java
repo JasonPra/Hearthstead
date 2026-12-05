@@ -13,6 +13,7 @@ public final class Ragdoll {
     private static final double DRAG = Math.pow(.97, STEP);
     private final List<Particle> particles = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
+    private final List<Segment> segments = new ArrayList<>();
     private final List<LimbLimit> limbs = new ArrayList<>();
     private final List<RigidBody> bodies = new ArrayList<>();
     private final List<NeckLimit> necks = new ArrayList<>();
@@ -32,6 +33,14 @@ public final class Ragdoll {
     public void connect(Particle first, Particle second) {
         double length = first.position.distanceTo(second.position);
         links.add(new Link(first, second, length, length));
+    }
+
+    /** Swept contacts along the length of a limb or torso support. */
+    public void coverSegment(Particle first, Particle second, double radius) {
+        int samples = Math.max(2, (int) Math.ceil(first.position.distanceTo(second.position) / radius));
+        for (int i = 0; i < samples; i++) {
+            segments.add(new Segment(first, second, (i + .5) / samples, radius));
+        }
     }
 
     public void limitFold(Particle first, Particle hinge, Particle end) {
@@ -91,6 +100,9 @@ public final class Ragdoll {
             Vec3 movement = particle.velocity.scale(DRAG).add(0, -GRAVITY * STEP, 0).scale(STEP);
             particle.move(terrain, movement);
         }
+        for (var segment : segments) {
+            segment.solve(terrain, true);
+        }
 
         for (int pass = 0; pass < SOLVER_PASSES; pass++) {
             for (var particle : particles) {
@@ -112,6 +124,9 @@ public final class Ragdoll {
                 Vec3 correction = particle.position.subtract(particle.beforeConstraints);
                 particle.position = particle.beforeConstraints;
                 particle.move(terrain, correction);
+            }
+            for (var segment : segments) {
+                segment.solve(terrain, false);
             }
         }
 
@@ -274,6 +289,25 @@ public final class Ragdoll {
                 skull.position = neck.add(up.scale(length * Math.cos(maxTilt)))
                         .add(sideways.scale(length * Math.sin(maxTilt)));
             }
+        }
+    }
+
+    private record Segment(Particle first, Particle second, double fraction, double radius) {
+        void solve(Terrain terrain, boolean initialStep) {
+            Vec3 startFirst = initialStep ? first.stepStart : first.beforeConstraints;
+            Vec3 startSecond = initialStep ? second.stepStart : second.beforeConstraints;
+            Vec3 start = startFirst.lerp(startSecond, fraction);
+            Vec3 movement = first.position.lerp(second.position, fraction).subtract(start);
+            Vec3 correction = terrain.move(start, movement, radius).subtract(movement);
+            if (correction.lengthSqr() < 1.0e-10) {
+                return;
+            }
+
+            // A contact nearer one joint moves that joint more, subject to its mass.
+            double nearFirst = 1 - fraction;
+            double weight = nearFirst * nearFirst * first.inverseMass + fraction * fraction * second.inverseMass;
+            first.move(terrain, correction.scale(nearFirst * first.inverseMass / weight));
+            second.move(terrain, correction.scale(fraction * second.inverseMass / weight));
         }
     }
 

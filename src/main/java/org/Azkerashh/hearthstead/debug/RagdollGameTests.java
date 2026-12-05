@@ -96,6 +96,32 @@ public final class RagdollGameTests {
     }
 
     @GameTest(template = "debug_genetics")
+    public static void terrainSupportsTheSpaceBetweenJoints(GameTestHelper test) {
+        var rig = new Ragdoll();
+        var first = rig.add(new Vec3(-.48, .6, 0), Vec3.ZERO, .07, 1);
+        var second = rig.add(new Vec3(.48, .6, 0), Vec3.ZERO, .07, 1);
+        rig.connect(first, second);
+        rig.coverSegment(first, second, .15);
+
+        // The raised block is under the middle of the segment. Neither joint touches it.
+        Ragdoll.Terrain terrain = (position, movement, radius) -> {
+            if (Math.abs(position.x) >= .24 + radius) {
+                return movement;
+            }
+            return new Vec3(movement.x, Math.max(movement.y, .25 + radius - position.y), movement.z);
+        };
+        for (int tick = 0; tick < 45; tick++) {
+            rig.tick(terrain);
+        }
+
+        test.assertTrue(first.position(1).lerp(second.position(1), .5).y >= .39,
+                "Terrain between the joints should support the segment");
+        test.assertTrue(Math.abs(first.position(1).distanceTo(second.position(1)) - .96) < .02,
+                "Mid-segment contacts should preserve the joint spacing");
+        test.succeed();
+    }
+
+    @GameTest(template = "debug_genetics")
     public static void bodyAnchorsStayTogetherAndSettleOnFlatGround(GameTestHelper test) {
         var rig = new Ragdoll();
         var hit = new Vec3(.04, 0, -.42);

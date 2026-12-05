@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -36,6 +37,10 @@ public final class VillagerRenderer extends HumanoidMobRenderer<HearthsteadVilla
         } else {
             super.setupRotations(villager, pose, age, yaw, partialTick, scale);
         }
+    }
+
+    public Vec3 ragdollShadowCenter(HearthsteadVillager villager) {
+        return getModel().ragdollShadowCenter(villager);
     }
 
     @Override
