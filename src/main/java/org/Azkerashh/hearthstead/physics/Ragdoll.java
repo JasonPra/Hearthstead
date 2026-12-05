@@ -14,6 +14,8 @@ public final class Ragdoll {
     private final List<Particle> particles = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
     private final List<LimbLimit> limbs = new ArrayList<>();
+    private final List<RigidBody> bodies = new ArrayList<>();
+    private final List<NeckLimit> necks = new ArrayList<>();
     private int quietTicks;
 
     @FunctionalInterface
@@ -40,9 +42,19 @@ public final class Ragdoll {
         links.add(new Link(first, end, Math.min(minimum, first.position.distanceTo(end.position)), upper + lower));
     }
 
-    public void limitLimb(Particle leftShoulder, Particle rightShoulder, Particle root, Particle hinge,
-            Particle end, boolean left, boolean arm, double scale) {
-        limbs.add(new LimbLimit(leftShoulder, rightShoulder, root, hinge, end, left, arm, scale));
+    /** The first four anchors are the left and right shoulders, then the left and right hips. */
+    public RigidBody rigidBody(Particle... anchors) {
+        var body = new RigidBody(anchors);
+        bodies.add(body);
+        return body;
+    }
+
+    public void limitLimb(RigidBody torso, int anchor, Particle hinge, Particle end, double scale) {
+        limbs.add(new LimbLimit(torso, anchor, hinge, end, scale));
+    }
+
+    public void limitNeck(RigidBody torso, int anchor, Particle skull) {
+        necks.add(new NeckLimit(torso, anchor, skull));
     }
 
     public boolean isSettled() {
@@ -84,8 +96,14 @@ public final class Ragdoll {
             for (var particle : particles) {
                 particle.beforeConstraints = particle.position;
             }
+            for (var body : bodies) {
+                body.solve();
+            }
             for (var limb : limbs) {
                 limb.solve();
+            }
+            for (var neck : necks) {
+                neck.solve();
             }
             for (var link : links) {
                 link.solve();
@@ -136,32 +154,125 @@ public final class Ragdoll {
         }
     }
 
-    private record LimbLimit(Particle leftShoulder, Particle rightShoulder, Particle root, Particle hinge,
-            Particle end, boolean left, boolean arm, double scale) {
-        void solve() {
-            Vec3 side = leftShoulder.position.subtract(rightShoulder.position).normalize();
-            Vec3 outward = side.scale(left ? 1 : -1);
-            double inwardAllowance = (arm ? .14 : .035) * scale;
-            keepOnSide(hinge, outward, inwardAllowance);
-            keepOnSide(end, outward, inwardAllowance);
+    public static final class RigidBody {
+        private final Particle[] anchors;
+        private final Vec3[] localPoints;
+        private final BodyFrame rest;
 
-            Vec3 upper = hinge.position.subtract(root.position).normalize();
-            Vec3 bend = side.cross(upper).normalize().scale(arm ? -1 : 1);
+        private RigidBody(Particle[] anchors) {
+            this.anchors = anchors.clone();
+            rest = frame(1);
+            localPoints = new Vec3[anchors.length];
+            for (int index = 0; index < anchors.length; index++) {
+                localPoints[index] = rest.local(anchors[index].position);
+            }
+        }
+
+        public Vec3[] pose(float partialTick) {
+            BodyFrame frame = frame(partialTick);
+            var points = new Vec3[localPoints.length];
+            for (int index = 0; index < points.length; index++) {
+                points[index] = frame.world(localPoints[index]);
+            }
+            return points;
+        }
+
+        private void solve() {
+            var points = pose(1);
+            for (int index = 0; index < points.length; index++) {
+                anchors[index].position = points[index];
+            }
+        }
+
+        private BodyFrame frame(float partialTick) {
+            Vec3 left = anchors[0].position(partialTick);
+            Vec3 right = anchors[1].position(partialTick);
+            Vec3 shoulders = left.lerp(right, .5);
+            Vec3 hips = anchors[2].position(partialTick).lerp(anchors[3].position(partialTick), .5);
+            Vec3 center = shoulders.lerp(hips, .5);
+            Vec3 side = left.subtract(right).normalize();
+            Vec3 back = side.cross(hips.subtract(shoulders)).normalize();
+            if (side.lengthSqr() < .5 || back.lengthSqr() < .5) {
+                return rest == null
+                        ? new BodyFrame(center, new Vec3(1, 0, 0), new Vec3(0, -1, 0), new Vec3(0, 0, -1))
+                        : new BodyFrame(center, rest.side, rest.down, rest.back);
+            }
+            return new BodyFrame(center, side, back.cross(side), back);
+        }
+    }
+
+    private record BodyFrame(Vec3 center, Vec3 side, Vec3 down, Vec3 back) {
+        Vec3 local(Vec3 point) {
+            Vec3 offset = point.subtract(center);
+            return new Vec3(offset.dot(side), offset.dot(down), offset.dot(back));
+        }
+
+        Vec3 world(Vec3 point) {
+            return center.add(side.scale(point.x)).add(down.scale(point.y)).add(back.scale(point.z));
+        }
+    }
+
+    private record LimbLimit(RigidBody torso, int anchor, Particle hinge, Particle end, double scale) {
+        void solve() {
+            var body = torso.frame(1);
+            Vec3 root = torso.anchors[anchor].position;
+            Vec3 outward = body.side.scale(anchor % 2 == 0 ? 1 : -1);
+            boolean arm = anchor < 2;
+            double inwardAllowance = (arm ? .14 : .035) * scale;
+            double outwardAllowance = arm ? Double.POSITIVE_INFINITY : .23 * scale;
+            if (!arm) {
+                limitThigh(body, root, outward);
+            }
+            clampSpread(hinge, root, outward, inwardAllowance, outwardAllowance);
+            clampSpread(end, root, outward, inwardAllowance, outwardAllowance);
+
+            Vec3 upper = hinge.position.subtract(root).normalize();
+            Vec3 bend = body.side.cross(upper).normalize().scale(arm ? -1 : 1);
             Vec3 lower = end.position.subtract(hinge.position);
             if (bend.lengthSqr() < .001 || lower.lengthSqr() < .001) {
                 return;
             }
-            double angle = Math.atan2(lower.dot(bend), lower.dot(upper));
-            angle = Math.clamp(angle, 0, Math.toRadians(arm ? 120 : 105));
+            double angle = Math.clamp(Math.atan2(lower.dot(bend), lower.dot(upper)), 0,
+                    Math.toRadians(arm ? 110 : 82));
             Vec3 target = upper.scale(Math.cos(angle)).add(bend.scale(Math.sin(angle))).scale(lower.length());
-            end.position = end.position.lerp(hinge.position.add(target), .65);
-            keepOnSide(end, outward, inwardAllowance);
+            end.position = hinge.position.add(target);
+            clampSpread(end, root, outward, inwardAllowance, outwardAllowance);
         }
 
-        private void keepOnSide(Particle part, Vec3 outward, double allowance) {
-            double lateral = part.position.subtract(root.position).dot(outward);
-            if (lateral < -allowance) {
-                part.position = part.position.add(outward.scale(-allowance - lateral));
+        private void limitThigh(BodyFrame body, Vec3 root, Vec3 outward) {
+            Vec3 thigh = hinge.position.subtract(root);
+            double length = thigh.length();
+            if (length < .001) {
+                return;
+            }
+            Vec3 direction = thigh.scale(1 / length);
+            double lateral = Math.clamp(direction.dot(outward), -.09, .30);
+            double pitch = Math.clamp(Math.atan2(-direction.dot(body.back), direction.dot(body.down)),
+                    Math.toRadians(-22), Math.toRadians(55));
+            double sagittal = Math.sqrt(1 - lateral * lateral);
+            Vec3 limited = body.down.scale(Math.cos(pitch) * sagittal)
+                    .add(body.back.scale(-Math.sin(pitch) * sagittal)).add(outward.scale(lateral));
+            hinge.position = root.add(limited.scale(length));
+        }
+
+        private static void clampSpread(Particle part, Vec3 root, Vec3 outward, double inward, double outwardLimit) {
+            double lateral = part.position.subtract(root).dot(outward);
+            part.position = part.position.add(outward.scale(Math.clamp(lateral, -inward, outwardLimit) - lateral));
+        }
+    }
+
+    private record NeckLimit(RigidBody torso, int anchor, Particle skull) {
+        void solve() {
+            Vec3 neck = torso.anchors[anchor].position;
+            Vec3 up = torso.frame(1).down.scale(-1);
+            Vec3 offset = skull.position.subtract(neck);
+            double length = offset.length();
+            double axial = offset.dot(up);
+            double maxTilt = Math.toRadians(32);
+            if (length > .001 && axial < length * Math.cos(maxTilt)) {
+                Vec3 sideways = offset.subtract(up.scale(axial)).normalize();
+                skull.position = neck.add(up.scale(length * Math.cos(maxTilt)))
+                        .add(sideways.scale(length * Math.sin(maxTilt)));
             }
         }
     }

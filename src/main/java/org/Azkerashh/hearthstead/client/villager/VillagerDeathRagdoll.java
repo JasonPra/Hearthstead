@@ -21,7 +21,7 @@ final class VillagerDeathRagdoll {
     private final Ragdoll physics = new Ragdoll();
     private final float yaw;
     private final boolean child;
-    private final Ragdoll.Particle[] torso;
+    private final Ragdoll.RigidBody torso;
     private final Limb[] limbs;
     private final Ragdoll.Particle skull;
     private final Quaternionf startTorsoBasis;
@@ -36,7 +36,7 @@ final class VillagerDeathRagdoll {
         this.child = child;
         float entityScale = entity.getScale();
         // Seed the soles above the ground so swept contacts start outside the floor.
-        var start = new Frame(origin.add(0, .03 * entityScale, 0), yaw, child, entityScale);
+        var start = new Frame(origin.add(0, .055 * entityScale, 0), yaw, child, entityScale);
         this.body = pose.body;
         this.head = pose.head;
         this.simulatedTick = Math.max(0, entity.deathTime - 1);
@@ -55,7 +55,7 @@ final class VillagerDeathRagdoll {
         double scale = entityScale * (child ? .5 : 1);
         Vec3 neck = head.position.scale(child ? 1.5 : 1);
         Vec3 torsoCenter = middle(shoulderCenter, middle(starts[2].upper.position, starts[3].upper.position));
-        torso = new Ragdoll.Particle[] {
+        var anchors = new Ragdoll.Particle[] {
                 physics.add(start.world(starts[0].upper.position), upperVelocity, .16 * scale, 2),
                 physics.add(start.world(starts[1].upper.position), upperVelocity, .16 * scale, 2),
                 physics.add(start.world(starts[2].upper.position), pelvisVelocity, .145 * scale, 2),
@@ -63,17 +63,13 @@ final class VillagerDeathRagdoll {
                 physics.add(start.world(neck), upperVelocity, .09 * scale, 2),
                 physics.add(start.world(torsoCenter), velocity.add(impulse.scale(.78)), .15 * scale, 2)
         };
-        for (int first = 0; first < torso.length; first++) {
-            for (int second = first + 1; second < torso.length; second++) {
-                physics.connect(torso[first], torso[second]);
-            }
-        }
+        torso = physics.rigidBody(anchors);
         Vec3 headCenter = pose.headCenter(child);
         skull = physics.add(start.world(headCenter),
                 carryMotion(start, upperVelocity, headCenter, previous == null ? headCenter : previous.headCenter(child)),
                 (child ? .18 : .24) * entityScale, 1.6);
-        physics.connect(torso[4], skull);
-        physics.limitFold(torso[5], torso[4], skull);
+        physics.connect(anchors[4], skull);
+        physics.limitNeck(torso, 4, skull);
 
         limbs = new Limb[starts.length];
         for (int index = 0; index < starts.length; index++) {
@@ -92,10 +88,10 @@ final class VillagerDeathRagdoll {
                     carryMotion(start, velocity.add(impulse.scale(arm ? .65 : .30)), seed.hinge, earlier.hinge), (arm ? .13 : .14) * scale, 1);
             var end = physics.add(start.world(seed.end),
                     carryMotion(start, velocity.add(impulse.scale(arm ? .42 : .12)), seed.end, earlier.end), (arm ? .12 : .155) * scale, .75);
-            physics.connect(torso[index], hinge);
+            physics.connect(anchors[index], hinge);
             physics.connect(hinge, end);
-            physics.limitLimb(torso[0], torso[1], torso[index], hinge, end, index % 2 == 0, arm, scale);
-            limbs[index] = new Limb(seed, torso[index], hinge, end);
+            physics.limitLimb(torso, index, hinge, end, scale);
+            limbs[index] = new Limb(seed, hinge, end);
         }
     }
 
@@ -118,16 +114,17 @@ final class VillagerDeathRagdoll {
             settledTick = entity.deathTime;
         }
         var frame = new Frame(renderOrigin(entity, partialTick), yaw, child, entity.getScale());
-        Vec3 leftShoulder = frame.model(torso[0].position(partialTick));
-        Vec3 rightShoulder = frame.model(torso[1].position(partialTick));
+        Vec3[] anchors = torso.pose(partialTick);
+        Vec3 leftShoulder = frame.model(anchors[0]);
+        Vec3 rightShoulder = frame.model(anchors[1]);
         Quaternionf basis = torsoBasis(leftShoulder, rightShoulder,
-                frame.model(torso[2].position(partialTick)), frame.model(torso[3].position(partialTick)));
+                frame.model(anchors[2]), frame.model(anchors[3]));
         Quaternionf rotation = basis.mul(new Quaternionf(startTorsoBasis).invert());
         Vec3 center = middle(leftShoulder, rightShoulder);
         setPose(model.body, center.add(rotate(rotation, body.position.subtract(shoulderCenter))),
                 new Quaternionf(rotation).mul(body.rotation));
         double headScale = child ? 1.5 : 1;
-        Vec3 headPivot = frame.model(torso[4].position(partialTick));
+        Vec3 headPivot = frame.model(anchors[4]);
         Vec3 headDirection = frame.model(skull.position(partialTick)).subtract(headPivot);
         Quaternionf headRotation = new Quaternionf(rotation).mul(head.rotation);
         if (headDirection.lengthSqr() > 1.0e-6) {
@@ -136,10 +133,10 @@ final class VillagerDeathRagdoll {
         }
         setPose(model.head, headPivot.scale(1 / headScale), headRotation);
 
-        limbs[0].apply(model.leftArm, frame, rotation, partialTick);
-        limbs[1].apply(model.rightArm, frame, rotation, partialTick);
-        limbs[2].apply(model.leftLeg, frame, rotation, partialTick);
-        limbs[3].apply(model.rightLeg, frame, rotation, partialTick);
+        limbs[0].apply(model.leftArm, frame, rotation, frame.model(anchors[0]), partialTick);
+        limbs[1].apply(model.rightArm, frame, rotation, frame.model(anchors[1]), partialTick);
+        limbs[2].apply(model.leftLeg, frame, rotation, frame.model(anchors[2]), partialTick);
+        limbs[3].apply(model.rightLeg, frame, rotation, frame.model(anchors[3]), partialTick);
 
         // The collision particles describe the skeleton. Check the overhanging
         // corners of the posed cubes as well before drawing near the ground.
@@ -148,7 +145,7 @@ final class VillagerDeathRagdoll {
         for (var part : new ModelPart[] {model.body, model.leftArm, model.rightArm, model.leftLeg, model.rightLeg}) {
             ground.check(part, 1);
         }
-        float lift = (float) (ground.lift / frame.unit());
+        float lift = (float) (Math.min(ground.lift, .065 * frame.scale) / frame.unit());
         model.head.y -= lift / (float) headScale;
         model.body.y -= lift;
         model.leftArm.y -= lift;
@@ -297,9 +294,8 @@ final class VillagerDeathRagdoll {
         }
     }
 
-    private record Limb(LimbPose seed, Ragdoll.Particle start, Ragdoll.Particle hinge, Ragdoll.Particle end) {
-        void apply(ModelPart part, Frame frame, Quaternionf torsoRotation, float partial) {
-            Vec3 first = frame.model(start.position(partial));
+    private record Limb(LimbPose seed, Ragdoll.Particle hinge, Ragdoll.Particle end) {
+        void apply(ModelPart part, Frame frame, Quaternionf torsoRotation, Vec3 first, float partial) {
             Vec3 joint = frame.model(hinge.position(partial));
             Vec3 tip = frame.model(end.position(partial));
             Quaternionf upper = aim(new Quaternionf(torsoRotation).mul(seed.upper.rotation), joint.subtract(first));

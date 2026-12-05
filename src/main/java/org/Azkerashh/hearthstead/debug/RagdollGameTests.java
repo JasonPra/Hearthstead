@@ -78,7 +78,9 @@ public final class RagdollGameTests {
         rig.connect(right, root);
         rig.connect(root, hinge);
         rig.connect(hinge, foot);
-        rig.limitLimb(left, right, root, hinge, foot, true, false, 1);
+        var otherHip = rig.add(new Vec3(-.2, .5, 0), Vec3.ZERO, .1, 4);
+        var torso = rig.rigidBody(left, right, root, otherHip);
+        rig.limitLimb(torso, 2, hinge, foot, 1);
 
         for (int tick = 0; tick < 8; tick++) {
             rig.tick((position, movement, radius) -> movement);
@@ -90,6 +92,53 @@ public final class RagdollGameTests {
             test.assertTrue(shin.dot(side.cross(thigh).normalize()) >= -.075,
                     "The knee should resist bending backward");
         }
+        test.succeed();
+    }
+
+    @GameTest(template = "debug_genetics")
+    public static void bodyAnchorsStayTogetherAndSettleOnFlatGround(GameTestHelper test) {
+        var rig = new Ragdoll();
+        var hit = new Vec3(.04, 0, -.42);
+        var leftShoulder = rig.add(new Vec3(.29, 1.42, 0), hit, .15, 2);
+        var rightShoulder = rig.add(new Vec3(-.29, 1.42, 0), hit, .15, 2);
+        var leftHip = rig.add(new Vec3(.12, .79, 0), hit.scale(.55), .14, 2);
+        var rightHip = rig.add(new Vec3(-.12, .79, 0), hit.scale(.55), .14, 2);
+        var neck = rig.add(new Vec3(0, 1.51, 0), hit, .09, 2);
+        var chest = rig.add(new Vec3(0, 1.11, 0), hit, .15, 2);
+        var torso = rig.rigidBody(leftShoulder, rightShoulder, leftHip, rightHip, neck, chest);
+        var skull = rig.add(new Vec3(0, 1.76, 0), hit, .24, 1.6);
+        rig.connect(neck, skull);
+        rig.limitNeck(torso, 4, skull);
+        var knees = new Ragdoll.Particle[2];
+        var boots = new Ragdoll.Particle[2];
+        for (int index = 0; index < 2; index++) {
+            double x = index == 0 ? .12 : -.12;
+            knees[index] = rig.add(new Vec3(x, .42, .015), hit.scale(.30), .14, 1);
+            boots[index] = rig.add(new Vec3(x, .18, 0), hit.scale(.12), .155, .75);
+            rig.connect(index == 0 ? leftHip : rightHip, knees[index]);
+            rig.connect(knees[index], boots[index]);
+            rig.limitLimb(torso, index + 2, knees[index], boots[index], 1);
+        }
+
+        Ragdoll.Terrain floor = (position, movement, radius) ->
+                new Vec3(movement.x, Math.max(movement.y, Math.min(0, radius - position.y)), movement.z);
+        double shoulderToHip = leftShoulder.position(1).distanceTo(leftHip.position(1));
+        for (int tick = 0; tick < 150; tick++) {
+            rig.tick(floor);
+            for (float partial : new float[] {0, .5F, 1}) {
+                Vec3[] anchors = torso.pose(partial);
+                test.assertTrue(Math.abs(anchors[0].distanceTo(anchors[2]) - shoulderToHip) < .0001,
+                        "Interpolated hip anchors must keep their exact distance from the shoulder");
+                test.assertTrue(Math.abs(anchors[2].distanceTo(anchors[3]) - .24) < .0001,
+                        "Interpolated hip anchors must preserve pelvis width");
+            }
+        }
+        test.assertTrue(skull.position(1).y < .43, "The head must come down onto the floor");
+        for (var boot : boots) {
+            test.assertTrue(boot.position(1).y < .33, "The feet must come down onto the floor");
+        }
+        test.assertTrue(boots[0].position(1).distanceTo(boots[1].position(1)) < .66,
+                "A frontal fall should leave the legs within a natural spread");
         test.succeed();
     }
 
