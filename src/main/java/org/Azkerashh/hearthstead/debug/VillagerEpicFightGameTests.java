@@ -2,8 +2,10 @@
 package org.Azkerashh.hearthstead.debug;
 
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
@@ -16,6 +18,37 @@ import yesman.epicfight.world.damagesource.StunType;
 @PrefixGameTestTemplate(false)
 public final class VillagerEpicFightGameTests {
     private VillagerEpicFightGameTests() {
+    }
+
+    @GameTest(template = "debug_genetics")
+    public static void livingVillagersFallWithoutAi(GameTestHelper test) {
+        test.setBlock(new BlockPos(2, 1, 2), Blocks.STONE);
+        var villager = test.spawn(HearthsteadVillagers.MALE.get(), 2, 4, 2);
+        double floor = test.absolutePos(new BlockPos(2, 2, 2)).getY();
+        test.runAtTickTime(20, () -> {
+            test.assertTrue(villager.isAlive() && villager.isNoAi(), "Gravity should work without enabling AI");
+            test.assertTrue(villager.onGround() && Math.abs(villager.getY() - floor) < .02,
+                    "The living villager should fall and land on the block");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "debug_genetics", timeoutTicks = 620)
+    public static void adultAndChildDeathUseTheirOwnLifetimes(GameTestHelper test) {
+        var adult = test.spawn(HearthsteadVillagers.FEMALE.get(), 2, 2, 2);
+        var child = test.spawn(HearthsteadVillagers.GIRL.get(), 4, 2, 2);
+        adult.hurt(test.getLevel().damageSources().generic(), 100);
+        child.hurt(test.getLevel().damageSources().generic(), 100);
+        test.runAtTickTime(25, () -> {
+            test.assertTrue(child.isRemoved(), "The child should use vanilla death timing");
+            test.assertTrue(adult.isDeadOrDying() && !adult.isRemoved(), "The adult should remain after the animation");
+        });
+        test.runAtTickTime(598, () -> test.assertTrue(!adult.isRemoved(),
+                "The adult should remain until its thirty-second timer expires"));
+        test.runAtTickTime(601, () -> {
+            test.assertTrue(adult.isRemoved(), "The adult should despawn when its timer expires");
+            test.succeed();
+        });
     }
 
     @GameTest(template = "debug_genetics")

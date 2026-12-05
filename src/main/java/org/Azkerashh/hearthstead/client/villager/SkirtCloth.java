@@ -25,7 +25,7 @@ final class SkirtCloth {
     private final Vector3f rayDirection = new Vector3f();
     private final Vector2f rayInterval = new Vector2f();
     private float simulatedAge = Float.NaN;
-    private boolean corpse;
+    private boolean deathDrape;
 
     SkirtCloth(float waist, float hem, float halfWidth, float halfDepth) {
         for (int row = 0; row < ROWS; row++) {
@@ -54,14 +54,14 @@ final class SkirtCloth {
         return (float) Math.copySign(Math.pow(Math.abs(value), .62), value);
     }
 
-    void update(float age, Vector3f gravity, Collider[] colliders, boolean ragdoll) {
-        if (corpse != ragdoll || !Float.isFinite(simulatedAge) || age < simulatedAge || age - simulatedAge > 3) {
+    void update(float age, Vector3f gravity, Collider[] colliders, boolean dying) {
+        if (deathDrape != dying || !Float.isFinite(simulatedAge) || age < simulatedAge || age - simulatedAge > 3) {
             for (int i = 0; i < rest.length; i++) {
                 positions[i].set(rest[i]);
                 previous[i].set(rest[i]);
             }
             simulatedAge = age - STEP;
-            corpse = ragdoll;
+            deathDrape = dying;
         }
         while (simulatedAge + STEP <= age) {
             step(gravity, colliders);
@@ -111,7 +111,7 @@ final class SkirtCloth {
     private void projectCollisions(Collider[] colliders, boolean preserveVelocity) {
         for (int i = AROUND; i < positions.length; i++) {
             var point = positions[i];
-            if (corpse) {
+            if (deathDrape) {
                 // Keep each strip in its own radial plane when the skirt lies sideways.
                 // Gravity still pulls the fabric along that plane and the limbs shape the drape.
                 Vector3f anchor = rest[i];
@@ -128,7 +128,7 @@ final class SkirtCloth {
             float dx = point.x / radius;
             float dz = point.z / radius;
             // The hem crosses the raised boot cuffs. Give its faces more room between vertices.
-            float clearance = corpse ? .32F : i / AROUND >= ROWS - 2 ? .22F : .06F;
+            float clearance = deathDrape ? .32F : i / AROUND >= ROWS - 2 ? .22F : .06F;
             float innerLimit = 0;
             float outerLimit = Float.POSITIVE_INFINITY;
             for (var collider : colliders) {

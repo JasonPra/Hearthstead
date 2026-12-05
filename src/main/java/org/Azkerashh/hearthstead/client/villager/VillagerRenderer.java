@@ -1,11 +1,8 @@
 package org.Azkerashh.hearthstead.client.villager;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -29,18 +26,8 @@ public final class VillagerRenderer extends HumanoidMobRenderer<HearthsteadVilla
     }
 
     @Override
-    protected void setupRotations(HearthsteadVillager villager, PoseStack pose,
-            float age, float yaw, float partialTick, float scale) {
-        if (villager.isDeadOrDying()) {
-            // Keep the same local axes as a living villager while physics takes over the collapse.
-            pose.mulPose(Axis.YP.rotationDegrees(180 - villager.corpseYaw()));
-        } else {
-            super.setupRotations(villager, pose, age, yaw, partialTick, scale);
-        }
-    }
-
-    public Vec3 ragdollShadowCenter(HearthsteadVillager villager) {
-        return getModel().ragdollShadowCenter(villager);
+    protected float getFlipDegrees(HearthsteadVillager villager) {
+        return villager.isBaby() ? super.getFlipDegrees(villager) : 0F;
     }
 
     @Override
