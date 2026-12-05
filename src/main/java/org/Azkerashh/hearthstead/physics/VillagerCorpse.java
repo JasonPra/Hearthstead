@@ -28,15 +28,15 @@ public final class VillagerCorpse {
                 new Vec3(shoulder, shoulderY, 0), new Vec3(-shoulder, shoulderY, 0),
                 new Vec3(hip, hipY, 0), new Vec3(-hip, hipY, 0),
                 Vec3.ZERO, new Vec3(0, (shoulderY + hipY) * .5, 0),
-                new Vec3(0, -4, 0),
-                new Vec3(shoulder, shoulderY + 4, .18), new Vec3(shoulder, shoulderY + (child ? 7.5 : 8.3), 0),
-                new Vec3(-shoulder, shoulderY + 4, .18), new Vec3(-shoulder, shoulderY + (child ? 7.5 : 8.3), 0),
-                new Vec3(hip, hipY + (child ? 5 : 6), -.18), new Vec3(hip, hipY + (child ? 9 : 9.6), 0),
-                new Vec3(-hip, hipY + (child ? 5 : 6), -.18), new Vec3(-hip, hipY + (child ? 9 : 9.6), 0)
+                new Vec3(0, child ? -4 : -4.4, 0),
+                new Vec3(shoulder, shoulderY + 4, .18), new Vec3(shoulder, shoulderY + (child ? 7.25 : 8), 0),
+                new Vec3(-shoulder, shoulderY + 4, .18), new Vec3(-shoulder, shoulderY + (child ? 7.25 : 8), 0),
+                new Vec3(hip, hipY + (child ? 5 : 6), -.18), new Vec3(hip, hipY + (child ? 9 : 8.8), 0),
+                new Vec3(-hip, hipY + (child ? 5 : 6), -.18), new Vec3(-hip, hipY + (child ? 9 : 8.8), 0)
         };
         double[] force = {1, 1, .55, .55, 1, .78, 1, .65, .42, .65, .42, .30, .12, .30, .12};
-        double[] radius = {2.55, 2.55, 2.4, 2.4, 1.45, 2.8, child ? 6 : 4.15, 2.2, 2.35,
-                2.2, 2.35, 2.45, 2.85, 2.45, 2.85};
+        double[] radius = {2.7, 2.7, 2.6, 2.6, 1.45, 2.8, child ? 6.4 : 4.85, 2.55, 2.75,
+                2.55, 2.75, 2.65, 3.7, 2.65, 3.7};
         for (int i = 0; i < points.length; i++) {
             Vec3 position = origin.add(rest[i].multiply(unit, -unit, -unit).yRot(-yaw * Mth.DEG_TO_RAD))
                     .add(0, top, 0);
@@ -44,6 +44,15 @@ public final class VillagerCorpse {
                     i < 6 ? 2 : i == 6 ? 1.6 : 1);
         }
         torso = solver.rigidBody(points[0], points[1], points[2], points[3], points[4], points[5]);
+        double centerY = (shoulderY + hipY) * .5;
+        // Sample the width of the vest and belt as well as the centerline.
+        double bodyTop = child ? 2 : -.35;
+        double bodyBottom = child ? (female ? 13 : 16.5) : (female ? 12 : 14);
+        for (double y = bodyTop; y < bodyBottom; y += 2) {
+            double height = Math.min(2, bodyBottom - y);
+            solver.coverBody(torso, new Vec3(0, (y + height / 2 - centerY) * unit, 0),
+                    new Vec3((child || female ? 4.0 : 4.55) * unit, height / 2 * unit, 2.8 * unit));
+        }
         for (int i = 0; i < 5; i++) {
             solver.coverSegment(points[i], points[5], 2.75 * unit);
         }
@@ -84,7 +93,51 @@ public final class VillagerCorpse {
     }
 
     public void tick(Entity entity) {
-        solver.tick((position, movement, radius) -> Entity.collideBoundingBox(entity, movement,
-                AABB.ofSize(position, radius * 2, radius * 2, radius * 2), entity.level(), List.of()));
+        solver.tick(new Ragdoll.Terrain() {
+            @Override
+            public Vec3 move(Vec3 position, Vec3 movement, double radius) {
+                return Entity.collideBoundingBox(entity, movement,
+                        AABB.ofSize(position, radius * 2, radius * 2, radius * 2), entity.level(), List.of());
+            }
+
+            @Override
+            public Vec3 moveBox(Vec3 position, Vec3 movement, Vec3 halfExtents) {
+                if (movement.lengthSqr() < 1.0e-10) {
+                    return movement;
+                }
+                return Entity.collideBoundingBox(entity, movement,
+                        AABB.ofSize(position, halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2),
+                        entity.level(), List.of());
+            }
+
+            @Override
+            public Vec3 separate(Vec3 position, Vec3 halfExtents) {
+                AABB box = AABB.ofSize(position, halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2);
+                Vec3 correction = Vec3.ZERO;
+                for (var shape : entity.level().getBlockCollisions(entity, box)) {
+                    for (AABB obstacle : shape.toAabbs()) {
+                        AABB shifted = box.move(correction);
+                        if (shifted.intersects(obstacle)) {
+                            correction = correction.add(separation(shifted, obstacle));
+                        }
+                    }
+                }
+                return correction;
+            }
+        });
+    }
+
+    private static Vec3 separation(AABB box, AABB obstacle) {
+        double x = shorter(obstacle.minX - box.maxX, obstacle.maxX - box.minX);
+        double y = shorter(obstacle.minY - box.maxY, obstacle.maxY - box.minY);
+        double z = shorter(obstacle.minZ - box.maxZ, obstacle.maxZ - box.minZ);
+        if (Math.abs(y) <= Math.min(Math.abs(x), Math.abs(z))) {
+            return new Vec3(0, y, 0);
+        }
+        return Math.abs(x) < Math.abs(z) ? new Vec3(x, 0, 0) : new Vec3(0, 0, z);
+    }
+
+    private static double shorter(double negative, double positive) {
+        return -negative < positive ? negative : positive;
     }
 }

@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 /** A fixed-step particle rig with distance constraints and swept terrain contacts. */
 public final class Ragdoll {
     private static final int SUBSTEPS = 3;
-    private static final int SOLVER_PASSES = 4;
+    private static final int SOLVER_PASSES = 7;
     private static final double STEP = 1.0 / SUBSTEPS;
     private static final double GRAVITY = .065;
     private static final double DRAG = Math.pow(.97, STEP);
@@ -22,6 +22,14 @@ public final class Ragdoll {
     @FunctionalInterface
     public interface Terrain {
         Vec3 move(Vec3 position, Vec3 movement, double radius);
+
+        default Vec3 moveBox(Vec3 position, Vec3 movement, Vec3 halfExtents) {
+            return move(position, movement, Math.max(halfExtents.x, Math.max(halfExtents.y, halfExtents.z)));
+        }
+
+        default Vec3 separate(Vec3 position, Vec3 halfExtents) {
+            return Vec3.ZERO;
+        }
     }
 
     public Particle add(Vec3 position, Vec3 velocity, double radius, double mass) {
@@ -41,6 +49,11 @@ public final class Ragdoll {
         for (int i = 0; i < samples; i++) {
             segments.add(new Segment(first, second, (i + .5) / samples, radius));
         }
+    }
+
+    /** A swept box on a rigid body's posed frame, with model-local half extents. */
+    public void coverBody(RigidBody body, Vec3 center, Vec3 halfExtents) {
+        body.contacts.add(new BodyContact(center, halfExtents));
     }
 
     public void limitFold(Particle first, Particle hinge, Particle end) {
@@ -111,7 +124,7 @@ public final class Ragdoll {
                 particle.beforeConstraints = particle.position;
             }
             for (var body : bodies) {
-                body.solve();
+                body.solve(terrain);
             }
             for (var limb : limbs) {
                 limb.solve();
@@ -187,6 +200,7 @@ public final class Ragdoll {
         private final Particle[] anchors;
         private final Vec3[] localPoints;
         private final BodyFrame rest;
+        private final List<BodyContact> contacts = new ArrayList<>();
 
         private RigidBody(Particle[] anchors) {
             this.anchors = anchors.clone();
@@ -206,8 +220,31 @@ public final class Ragdoll {
             return points;
         }
 
-        private void solve() {
-            var points = pose(1);
+        private void solve(Terrain terrain) {
+            BodyFrame target = frame(1);
+            BodyFrame start = frame(anchors[0].stepStart, anchors[1].stepStart,
+                    anchors[2].stepStart.lerp(anchors[3].stepStart, .5));
+            Vec3 correction = Vec3.ZERO;
+            for (var contact : contacts) {
+                Vec3 point = target.world(contact.center).add(correction);
+                Vec3 extent = contact.extent(target);
+                Vec3 from = start.world(contact.center);
+                Vec3 previousExtent = contact.extent(start);
+                Vec3 sweepExtent = new Vec3(Math.min(previousExtent.x, extent.x),
+                        Math.min(previousExtent.y, extent.y), Math.min(previousExtent.z, extent.z));
+                Vec3 movement = point.subtract(from);
+                Vec3 allowed = terrain.moveBox(from, movement, sweepExtent);
+                // Account for the new orientation as well as the support's translation.
+                correction = correction.add(allowed.subtract(movement))
+                        .add(terrain.separate(from.add(allowed), extent));
+            }
+            Vec3[] points = pose(1);
+            if (correction.lengthSqr() > 0) {
+                for (int index = 0; index < points.length; index++) {
+                    points[index] = points[index].add(correction);
+                    anchors[index].grounded |= correction.y > 0;
+                }
+            }
             for (int index = 0; index < points.length; index++) {
                 anchors[index].position = points[index];
             }
@@ -216,8 +253,11 @@ public final class Ragdoll {
         private BodyFrame frame(float partialTick) {
             Vec3 left = anchors[0].position(partialTick);
             Vec3 right = anchors[1].position(partialTick);
+            return frame(left, right, anchors[2].position(partialTick).lerp(anchors[3].position(partialTick), .5));
+        }
+
+        private BodyFrame frame(Vec3 left, Vec3 right, Vec3 hips) {
             Vec3 shoulders = left.lerp(right, .5);
-            Vec3 hips = anchors[2].position(partialTick).lerp(anchors[3].position(partialTick), .5);
             Vec3 center = shoulders.lerp(hips, .5);
             Vec3 side = left.subtract(right).normalize();
             Vec3 back = side.cross(hips.subtract(shoulders)).normalize();
@@ -227,6 +267,15 @@ public final class Ragdoll {
                         : new BodyFrame(center, rest.side, rest.down, rest.back);
             }
             return new BodyFrame(center, side, back.cross(side), back);
+        }
+    }
+
+    private record BodyContact(Vec3 center, Vec3 halfExtents) {
+        Vec3 extent(BodyFrame frame) {
+            return new Vec3(
+                    Math.abs(frame.side.x) * halfExtents.x + Math.abs(frame.down.x) * halfExtents.y + Math.abs(frame.back.x) * halfExtents.z,
+                    Math.abs(frame.side.y) * halfExtents.x + Math.abs(frame.down.y) * halfExtents.y + Math.abs(frame.back.y) * halfExtents.z,
+                    Math.abs(frame.side.z) * halfExtents.x + Math.abs(frame.down.z) * halfExtents.y + Math.abs(frame.back.z) * halfExtents.z);
         }
     }
 
@@ -312,7 +361,10 @@ public final class Ragdoll {
             Vec3 startSecond = initialStep ? second.stepStart : second.beforeConstraints;
             Vec3 start = startFirst.lerp(startSecond, fraction);
             Vec3 movement = first.position.lerp(second.position, fraction).subtract(start);
-            Vec3 correction = terrain.move(start, movement, radius).subtract(movement);
+            Vec3 extent = new Vec3(radius, radius, radius);
+            Vec3 separation = terrain.separate(start, extent);
+            Vec3 allowed = terrain.move(start.add(separation), movement.subtract(separation), radius);
+            Vec3 correction = separation.add(allowed).subtract(movement);
             if (correction.lengthSqr() < 1.0e-10) {
                 return;
             }

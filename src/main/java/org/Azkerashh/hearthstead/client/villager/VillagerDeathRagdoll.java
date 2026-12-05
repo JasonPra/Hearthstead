@@ -47,7 +47,11 @@ final class VillagerDeathRagdoll {
             int hinge = 7 + i * 2;
             Quaternionf upper = aim(body, points[hinge].subtract(points[i]), 1);
             Quaternionf lower = aim(upper, points[hinge + 1].subtract(points[hinge]), 1);
-            setPose(limbs[i], points[i], upper);
+            var bindPose = limbs[i].getInitialPose();
+            Vector3f root = body.transform(new Vector3f(bindPose.x, bindPose.y, bindPose.z));
+            // Interpolated particles can shrink a joint's offset during a fast turn.
+            // Attach the mesh at its rigid bind pivot and use the particles for its direction.
+            setPose(limbs[i], points[4].add(root.x, root.y, root.z), upper);
             setRotation(limbs[i].getChild("lower"), new Quaternionf(upper).invert().mul(lower));
         }
         return center;

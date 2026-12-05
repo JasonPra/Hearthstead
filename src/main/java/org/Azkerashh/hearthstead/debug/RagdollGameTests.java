@@ -14,6 +14,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
 import org.Azkerashh.hearthstead.physics.Ragdoll;
+import org.Azkerashh.hearthstead.physics.VillagerCorpse;
 
 @GameTestHolder("hearthstead")
 @PrefixGameTestTemplate(false)
@@ -69,6 +70,49 @@ public final class RagdollGameTests {
                     "The original entity must move with the corpse away from the hit");
             test.succeed();
         });
+    }
+
+    @GameTest(template = "debug_genetics")
+    public static void corpseFallsFromPillarOverhang(GameTestHelper test) {
+        for (int x = 2; x < 14; x++) {
+            for (int z = 2; z < 9; z++) {
+                test.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            }
+        }
+        for (int y = 1; y <= 4; y++) {
+            test.setBlock(new BlockPos(3, y, 5), Blocks.BEDROCK);
+        }
+        test.setBlock(new BlockPos(4, 4, 5), Blocks.BEDROCK);
+        Vec3 floor = Vec3.atLowerCornerOf(test.absolutePos(new BlockPos(4, 1, 5)));
+        var villager = test.spawn(HearthsteadVillagers.MALE.get(), 4, 5, 5);
+        for (boolean female : new boolean[] {false, true}) {
+            var rig = new VillagerCorpse(floor.add(.79, 4, .5), 90, 1, false, female,
+                    Vec3.ZERO, new Vec3(.48, .03, .018));
+            Vec3[] rest = rig.pose();
+            for (int tick = 0; tick < 80; tick++) {
+                rig.tick(villager);
+                Vec3[] pose = rig.pose();
+                for (Vec3 point : pose) {
+                    test.assertTrue(point.y >= floor.y - .005, "Overhang fall sent a joint through the floor");
+                }
+                for (int limb = 0; limb < 4; limb++) {
+                    int hinge = 7 + 2 * limb;
+                    test.assertTrue(Math.abs(pose[limb].distanceTo(pose[hinge])
+                                    - rest[limb].distanceTo(rest[hinge])) < .12,
+                            "Overhang fall pulled a joint away from the body");
+                }
+            }
+            Vec3[] settled = rig.pose();
+            test.assertTrue(settled[5].y < floor.y + .6, "The torso should reach the floor below the overhang");
+            test.assertTrue(settled[6].y >= floor.y + .23, "The head should rest above the floor");
+            test.assertTrue(settled[12].y >= floor.y + .18 && settled[14].y >= floor.y + .18,
+                    "Boot colliders should stay above the floor");
+            for (int tick = 0; tick < 15; tick++) {
+                rig.tick(villager);
+            }
+            test.assertTrue(rig.pose()[5].distanceTo(settled[5]) < .06, "The corpse should stop drifting on the floor");
+        }
+        test.succeed();
     }
 
     @GameTest(template = "debug_genetics")

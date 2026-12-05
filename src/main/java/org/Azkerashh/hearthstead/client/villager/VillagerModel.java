@@ -115,7 +115,11 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         shadowEntity = null;
         shadowCenter = null;
         boolean clothResting = false;
-        if (entity instanceof HearthsteadVillager villager && villager.isDeadOrDying()) {
+        boolean ragdoll = entity instanceof HearthsteadVillager && entity.isDeadOrDying();
+        for (var limb : new ModelPart[] {leftArm, rightArm, leftLeg, rightLeg}) {
+            limb.getChild("lower").getChild("joint").visible = ragdoll;
+        }
+        if (entity instanceof HearthsteadVillager villager && ragdoll) {
             float partialTick = Mth.clamp(ageInTicks - entity.tickCount, 0, 1);
             shadowEntity = entity;
             shadowCenter = VillagerDeathRagdoll.apply(this, villager, partialTick);
@@ -234,7 +238,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
                         2.15F, handBottom, 2.15F, false),
                 lowerCollider(rightArm, intoSkirtSpace, -2.15F, cuffBottom - .2F - rightArm.getChild("lower").y, -2.15F,
                         1.15F, handBottom, 2.15F, false)
-        });
+        }, entity.isDeadOrDying());
     }
 
     private static SkirtCloth.Collider upperCollider(ModelPart part, Matrix4f intoSkirtSpace,
@@ -406,6 +410,8 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         var lower = upper.addOrReplaceChild("lower", CubeListBuilder.create()
                 .texOffs(u, v + (int) (pivot - y)).mirror(mirror).addBox(x, 0, z, w, y + h - pivot, d),
                 PartPose.offset(0, pivot, 0));
+        // Fill the opening between the two rigid sections as the elbow or knee bends.
+        cube(lower, "joint", u, v + pivot, x + .3F, -.65F, z + .3F, w - .6F, .9F, d - .6F);
         return new LimbDefinition(upper, lower, pivot);
     }
 
