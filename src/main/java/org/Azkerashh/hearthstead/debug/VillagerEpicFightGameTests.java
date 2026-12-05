@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.Azkerashh.hearthstead.entity.HearthsteadVillagers;
@@ -18,6 +19,22 @@ import yesman.epicfight.world.damagesource.StunType;
 @PrefixGameTestTemplate(false)
 public final class VillagerEpicFightGameTests {
     private VillagerEpicFightGameTests() {
+    }
+
+    @GameTest(template = "debug_genetics")
+    public static void lethalHitFromBehindSelectsForwardFall(GameTestHelper test) {
+        var behind = test.spawn(EntityType.ZOMBIE, 2, 2, 1);
+        var inFront = test.spawn(EntityType.ZOMBIE, 5, 2, 3);
+        var rearHit = test.spawn(HearthsteadVillagers.FEMALE.get(), 2, 2, 2);
+        var frontHit = test.spawn(HearthsteadVillagers.MALE.get(), 5, 2, 2);
+        rearHit.yBodyRot = frontHit.yBodyRot = 0;
+        rearHit.hurt(test.getLevel().damageSources().mobAttack(behind), 100);
+        frontHit.hurt(test.getLevel().damageSources().mobAttack(inFront), 100);
+        test.assertTrue(rearHit.isDeadOrDying() && rearHit.fallsForwardOnDeath(),
+                "An adult hit from behind should fall forward");
+        test.assertTrue(frontHit.isDeadOrDying() && !frontHit.fallsForwardOnDeath(),
+                "An adult hit from the front should fall backward");
+        test.succeed();
     }
 
     @GameTest(template = "debug_genetics")

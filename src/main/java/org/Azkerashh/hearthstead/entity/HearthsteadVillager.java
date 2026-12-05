@@ -12,10 +12,14 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** Base villager for the NPC overhaul. All appearances share the same behavior. */
 public final class HearthsteadVillager extends PathfinderMob {
+    private static final EntityDataAccessor<Boolean> FALLS_FORWARD =
+            SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Long> DEATH_START =
             SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> APPEARANCE =
@@ -38,6 +42,7 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(FALLS_FORWARD, false);
         builder.define(DEATH_START, -1L);
         builder.define(APPEARANCE, -1);
         builder.define(REGION, VillagerRegion.STANDARD.ordinal());
@@ -118,6 +123,24 @@ public final class HearthsteadVillager extends PathfinderMob {
     public float getAgeScale() {
         // The child entity types already declare their smaller collision dimensions.
         return 1.0F;
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        if (!level().isClientSide() && !isBaby() && !dead) {
+            Vec3 impact = source.getDirectEntity() instanceof Projectile projectile
+                    ? projectile.getDeltaMovement() : Vec3.ZERO;
+            if (impact.horizontalDistanceSqr() < 1.0e-6 && source.getSourcePosition() != null) {
+                impact = position().subtract(source.getSourcePosition());
+            }
+            Vec3 forward = Vec3.directionFromRotation(0F, yBodyRot);
+            entityData.set(FALLS_FORWARD, forward.dot(impact.multiply(1, 0, 1).normalize()) > .25);
+        }
+        super.die(source);
+    }
+
+    public boolean fallsForwardOnDeath() {
+        return entityData.get(FALLS_FORWARD);
     }
 
     @Override
