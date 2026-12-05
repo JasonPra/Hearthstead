@@ -13,6 +13,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.Azkerashh.hearthstead.entity.HearthsteadVillager;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -66,7 +67,9 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     private final boolean hasSkirt;
     private final boolean childSkirt;
     private final CuffCloth cuffs;
-    private final Map<T, DeathPose> deathPoses = new WeakHashMap<>();
+    private final Map<T, Integer> settledAt = new WeakHashMap<>();
+    private T shadowEntity;
+    private Vec3 shadowCenter;
     private final Map<T, SkirtCloth> skirts = new WeakHashMap<>();
     private SkirtCloth activeSkirt;
     private boolean restingCorpse;
@@ -109,31 +112,22 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
         rightLeg.getChild("lower").resetPose();
         super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
 
-        var deathPose = deathPoses.computeIfAbsent(entity, ignored -> new DeathPose());
-        if (entity.isDeadOrDying()) {
+        shadowEntity = null;
+        shadowCenter = null;
+        boolean clothResting = false;
+        if (entity instanceof HearthsteadVillager villager && villager.isDeadOrDying()) {
             float partialTick = Mth.clamp(ageInTicks - entity.tickCount, 0, 1);
-            if (deathPose.ragdoll == null) {
-                var snapshot = entity.tickCount - deathPose.snapshotTick <= 3 && deathPose.snapshot != null
-                        ? deathPose.snapshot : VillagerDeathRagdoll.Snapshot.capture(this, young);
-                deathPose.ragdoll = new VillagerDeathRagdoll(entity, deathPose.yaw,
-                        VillagerDeathRagdoll.renderOrigin(entity, partialTick), young, snapshot,
-                        snapshot == deathPose.snapshot ? deathPose.previousSnapshot : null);
-                deathPose.snapshot = null;
-                deathPose.previousSnapshot = null;
+            shadowEntity = entity;
+            shadowCenter = VillagerDeathRagdoll.apply(this, villager, partialTick);
+            if (villager.corpseSettled()) {
+                clothResting = entity.deathTime - settledAt.computeIfAbsent(entity, ignored -> entity.deathTime) > 10;
             }
-            deathPose.ragdoll.apply(this, entity, partialTick);
         } else {
+            settledAt.remove(entity);
             updateLivingPose(entity, limbSwingAmount, ageInTicks);
-            if (deathPose.snapshotTick != entity.tickCount || deathPose.ragdoll != null) {
-                deathPose.previousSnapshot = deathPose.snapshotTick == entity.tickCount - 1
-                        ? deathPose.snapshot : null;
-                deathPose.snapshotTick = entity.tickCount;
-                deathPose.snapshot = VillagerDeathRagdoll.Snapshot.capture(this, young);
-                deathPose.ragdoll = null;
-            }
         }
         restingCorpse = entity.deathTime > 10;
-        if (deathPose.ragdoll != null && deathPose.ragdoll.clothCanRest(entity.deathTime)) {
+        if (clothResting) {
             activeSkirt = skirts.get(entity);
         } else {
             updateSkirt(entity, ageInTicks);
@@ -141,24 +135,7 @@ public final class VillagerModel<T extends net.minecraft.world.entity.LivingEnti
     }
 
     Vec3 ragdollShadowCenter(T entity) {
-        var pose = deathPoses.get(entity);
-        return pose == null || pose.ragdoll == null ? null : pose.ragdoll.shadowCenter();
-    }
-
-    float deathYaw(T entity, float yaw) {
-        var pose = deathPoses.computeIfAbsent(entity, ignored -> new DeathPose());
-        if (pose.ragdoll == null) {
-            pose.yaw = yaw;
-        }
-        return pose.yaw;
-    }
-
-    private static final class DeathPose {
-        private int snapshotTick = -1;
-        private float yaw;
-        private VillagerDeathRagdoll.Snapshot snapshot;
-        private VillagerDeathRagdoll.Snapshot previousSnapshot;
-        private VillagerDeathRagdoll ragdoll;
+        return shadowEntity == entity ? shadowCenter : null;
     }
 
     private void updateLivingPose(T entity, float limbSwingAmount, float ageInTicks) {

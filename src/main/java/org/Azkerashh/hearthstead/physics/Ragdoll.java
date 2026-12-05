@@ -98,6 +98,8 @@ public final class Ragdoll {
         for (var particle : particles) {
             particle.stepStart = particle.position;
             Vec3 movement = particle.velocity.scale(DRAG).add(0, -GRAVITY * STEP, 0).scale(STEP);
+            particle.motionBudget = movement.length() * SUBSTEPS;
+            particle.grounded = false;
             particle.move(terrain, movement);
         }
         for (var segment : segments) {
@@ -133,11 +135,13 @@ public final class Ragdoll {
         for (var particle : particles) {
             Vec3 velocity = particle.position.subtract(particle.stepStart).scale(SUBSTEPS);
             // Dampen tangential velocity when a particle is resting on a block.
-            if (velocity.y < .002 && Math.abs(terrain.move(particle.position,
+            if (particle.grounded || velocity.y < .002 && Math.abs(terrain.move(particle.position,
                     new Vec3(0, -.012, 0), particle.radius).y) < .002) {
-                velocity = new Vec3(velocity.x * .86, Math.max(0, velocity.y), velocity.z * .86);
+                velocity = new Vec3(velocity.x * .86, 0, velocity.z * .86);
             }
-            particle.velocity = velocity;
+            // Constraint projection enforces geometry. It must not add kinetic energy.
+            double speed = velocity.length();
+            particle.velocity = speed > particle.motionBudget ? velocity.scale(particle.motionBudget / speed) : velocity;
         }
     }
 
@@ -149,6 +153,8 @@ public final class Ragdoll {
         private Vec3 beforeConstraints;
         private Vec3 stepStart;
         private Vec3 velocity;
+        private double motionBudget;
+        private boolean grounded;
 
         private Particle(Vec3 position, Vec3 velocity, double radius, double inverseMass) {
             this.position = position;
@@ -158,13 +164,21 @@ public final class Ragdoll {
             this.inverseMass = inverseMass;
         }
 
+        void restore(Vec3 point) {
+            position = point;
+            previous = point;
+            velocity = Vec3.ZERO;
+        }
+
         public Vec3 position(float partialTick) {
             return previous.lerp(position, partialTick);
         }
 
         private void move(Terrain terrain, Vec3 movement) {
             if (movement.lengthSqr() > 1.0e-10) {
-                position = position.add(terrain.move(position, movement, radius));
+                Vec3 allowed = terrain.move(position, movement, radius);
+                grounded |= movement.y < -1.0e-5 && allowed.y > movement.y + 1.0e-5;
+                position = position.add(allowed);
             }
         }
     }
@@ -304,6 +318,10 @@ public final class Ragdoll {
             }
 
             // A contact nearer one joint moves that joint more, subject to its mass.
+            if (movement.y < -1.0e-5 && correction.y > 1.0e-5) {
+                first.grounded = true;
+                second.grounded = true;
+            }
             double nearFirst = 1 - fraction;
             double weight = nearFirst * nearFirst * first.inverseMass + fraction * fraction * second.inverseMass;
             first.move(terrain, correction.scale(nearFirst * first.inverseMass / weight));

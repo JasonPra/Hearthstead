@@ -62,7 +62,13 @@ public final class RagdollGameTests {
         Vec3 towardAttacker = attacker.position().subtract(villager.position()).multiply(1, 0, 1).normalize();
         test.assertTrue(villager.deathImpulse().dot(towardAttacker) < -.15,
                 "The death impulse should point away from the attacker");
-        test.succeed();
+        Vec3 deathOrigin = villager.position();
+        test.runAtTickTime(45, () -> {
+            Vec3 displacement = villager.position().subtract(deathOrigin);
+            test.assertTrue(displacement.dot(towardAttacker) < -.12,
+                    "The original entity must move with the corpse away from the hit");
+            test.succeed();
+        });
     }
 
     @GameTest(template = "debug_genetics")

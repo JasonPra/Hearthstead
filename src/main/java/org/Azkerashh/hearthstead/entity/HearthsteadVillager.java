@@ -19,6 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
+import org.Azkerashh.hearthstead.physics.VillagerCorpse;
 import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 
 /** Base villager for the NPC overhaul. All appearances share the same behavior. */
@@ -34,6 +35,12 @@ public final class HearthsteadVillager extends PathfinderMob {
     private static final EntityDataAccessor<Vector3f> DEATH_IMPULSE =
             SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.VECTOR3);
 
+    private static final EntityDataAccessor<CompoundTag> CORPSE_POSE =
+            SynchedEntityData.defineId(HearthsteadVillager.class, EntityDataSerializers.COMPOUND_TAG);
+    private VillagerCorpse corpse;
+    private Vec3[] previousCorpsePose;
+    private Vec3[] currentCorpsePose;
+    private float corpseYaw;
     private Vec3 beforeDamageMovement;
     private float incomingDamage;
     private long corpseExpiresAt = -1;
@@ -56,6 +63,7 @@ public final class HearthsteadVillager extends PathfinderMob {
         builder.define(REGION, VillagerRegion.STANDARD.ordinal());
         builder.define(DEATH_MOMENTUM, new Vector3f());
         builder.define(DEATH_IMPULSE, new Vector3f());
+        builder.define(CORPSE_POSE, new CompoundTag());
     }
 
     @Override
@@ -80,10 +88,15 @@ public final class HearthsteadVillager extends PathfinderMob {
             var impulse = asVector(lethalImpulse(source));
             entityData.set(DEATH_MOMENTUM, momentum);
             entityData.set(DEATH_IMPULSE, impulse);
+            corpseYaw = yBodyRot;
+            corpse = new VillagerCorpse(position(), corpseYaw, getScale(), child, female,
+                    asVec3(momentum), asVec3(impulse));
+            publishCorpsePose(false);
             // Deliver the impact before vanilla broadcasts the death to tracking clients.
             server.getChunkSource().broadcast(this, new ClientboundSetEntityDataPacket(getId(), List.of(
                     SynchedEntityData.DataValue.create(DEATH_MOMENTUM, momentum),
-                    SynchedEntityData.DataValue.create(DEATH_IMPULSE, impulse))));
+                    SynchedEntityData.DataValue.create(DEATH_IMPULSE, impulse),
+                    SynchedEntityData.DataValue.create(CORPSE_POSE, entityData.get(CORPSE_POSE)))));
         }
         super.die(source);
     }
@@ -96,10 +109,126 @@ public final class HearthsteadVillager extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (level() instanceof ServerLevel server && corpseExpiresAt >= 0
-                && isDeadOrDying() && !isRemoved() && server.getGameTime() >= corpseExpiresAt) {
+        if (level().isClientSide && isDeadOrDying() && currentCorpsePose != null) {
+            setPos(currentCorpsePose[5]);
+            previousCorpsePose = currentCorpsePose;
+            return;
+        }
+        if (!(level() instanceof ServerLevel server) || !isDeadOrDying() || isRemoved() || corpseExpiresAt < 0) {
+            return;
+        }
+        setDeltaMovement(Vec3.ZERO);
+        if (corpse == null) {
+            var saved = entityData.get(CORPSE_POSE);
+            if (saved.isEmpty()) {
+                corpseYaw = yBodyRot;
+                corpse = new VillagerCorpse(position(), corpseYaw, getScale(), child, female, Vec3.ZERO, Vec3.ZERO);
+                publishCorpsePose(true);
+            } else if (!saved.getBoolean("Settled")) {
+                corpseYaw = saved.getFloat("Yaw");
+                corpse = new VillagerCorpse(position(), corpseYaw, getScale(), child, female, Vec3.ZERO, Vec3.ZERO);
+                corpse.restore(unpackPose(saved));
+            }
+        }
+        if (corpse != null && !corpse.isSettled()) {
+            corpse.tick(this);
+            publishCorpsePose(true);
+        }
+        if (server.getGameTime() >= corpseExpiresAt) {
+            server.getChunkSource().broadcast(this, new ClientboundSetEntityDataPacket(getId(),
+                    List.of(SynchedEntityData.DataValue.create(CORPSE_POSE, entityData.get(CORPSE_POSE)))));
             server.broadcastEntityEvent(this, (byte) 60);
             remove(RemovalReason.KILLED);
+        }
+    }
+
+    private void publishCorpsePose(boolean moveEntity) {
+        Vec3[] points = corpse.pose();
+        if (moveEntity) {
+            setPos(points[5]);
+        }
+        var data = new CompoundTag();
+        data.putFloat("Yaw", corpseYaw);
+        data.putBoolean("Settled", corpse.isSettled());
+        long[] coordinates = new long[points.length * 3];
+        for (int i = 0; i < points.length; i++) {
+            coordinates[3 * i] = Double.doubleToLongBits(points[i].x);
+            coordinates[3 * i + 1] = Double.doubleToLongBits(points[i].y);
+            coordinates[3 * i + 2] = Double.doubleToLongBits(points[i].z);
+        }
+        data.putLongArray("Points", coordinates);
+        entityData.set(CORPSE_POSE, data);
+    }
+
+    private static Vec3[] unpackPose(CompoundTag data) {
+        long[] coordinates = data.getLongArray("Points");
+        if (coordinates.length != VillagerCorpse.POINTS * 3) {
+            return null;
+        }
+        var points = new Vec3[VillagerCorpse.POINTS];
+        for (int i = 0; i < points.length; i++) {
+            points[i] = new Vec3(Double.longBitsToDouble(coordinates[3 * i]),
+                    Double.longBitsToDouble(coordinates[3 * i + 1]), Double.longBitsToDouble(coordinates[3 * i + 2]));
+        }
+        return points;
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (CORPSE_POSE.equals(key) && level().isClientSide) {
+            previousCorpsePose = currentCorpsePose;
+            currentCorpsePose = unpackPose(entityData.get(CORPSE_POSE));
+            if (currentCorpsePose != null && isDeadOrDying()) {
+                setPos(currentCorpsePose[5]);
+            }
+        }
+    }
+
+    public Vec3[] corpsePose(float partialTick) {
+        if (currentCorpsePose == null) {
+            return null;
+        }
+        if (previousCorpsePose == null || previousCorpsePose == currentCorpsePose) {
+            return currentCorpsePose.clone();
+        }
+        var points = new Vec3[currentCorpsePose.length];
+        for (int i = 0; i < points.length; i++) {
+            points[i] = previousCorpsePose[i].lerp(currentCorpsePose[i], partialTick);
+        }
+        return points;
+    }
+
+    public float corpseYaw() {
+        return entityData.get(CORPSE_POSE).getFloat("Yaw");
+    }
+
+    public boolean corpseSettled() {
+        return entityData.get(CORPSE_POSE).getBoolean("Settled");
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+        if (isDeadOrDying() && currentCorpsePose != null) {
+            setPos(currentCorpsePose[5]);
+        } else {
+            super.lerpTo(x, y, z, yaw, pitch, steps);
+        }
+    }
+
+    @Override
+    public void handleEntityEvent(byte event) {
+        // The last position update can still be interpolating when the removal effect arrives.
+        if (event == 60 && currentCorpsePose != null) {
+            setPos(currentCorpsePose[5]);
+        }
+        super.handleEntityEvent(event);
+    }
+
+    @Override
+    public void travel(Vec3 input) {
+        if (!isDeadOrDying() || !level().isClientSide && corpseExpiresAt < 0) {
+            super.travel(input);
         }
     }
 
@@ -195,6 +324,7 @@ public final class HearthsteadVillager extends PathfinderMob {
         super.addAdditionalSaveData(tag);
         if (corpseExpiresAt >= 0 && isDeadOrDying()) {
             tag.putLong("CorpseExpiresAt", corpseExpiresAt);
+            tag.put("CorpsePose", entityData.get(CORPSE_POSE).copy());
         }
         if (genetics != null && entityData.get(APPEARANCE) >= 0) {
             tag.put("Genetics", genetics.save());
@@ -209,6 +339,10 @@ public final class HearthsteadVillager extends PathfinderMob {
         if (isDeadOrDying()) {
             corpseExpiresAt = tag.contains("CorpseExpiresAt", Tag.TAG_LONG)
                     ? tag.getLong("CorpseExpiresAt") : level().getGameTime() + CORPSE_TICKS;
+            var savedPose = tag.getCompound("CorpsePose");
+            if (unpackPose(savedPose) != null) {
+                entityData.set(CORPSE_POSE, savedPose);
+            }
         }
         if (tag.contains("Genetics", Tag.TAG_COMPOUND)) {
             genetics = VillagerGenetics.load(tag.getCompound("Genetics"));

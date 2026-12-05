@@ -33,7 +33,7 @@ public final class VillagerRenderer extends HumanoidMobRenderer<HearthsteadVilla
             float age, float yaw, float partialTick, float scale) {
         if (villager.isDeadOrDying()) {
             // Keep the same local axes as a living villager while physics takes over the collapse.
-            pose.mulPose(Axis.YP.rotationDegrees(180 - getModel().deathYaw(villager, yaw)));
+            pose.mulPose(Axis.YP.rotationDegrees(180 - villager.corpseYaw()));
         } else {
             super.setupRotations(villager, pose, age, yaw, partialTick, scale);
         }
